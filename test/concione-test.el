@@ -512,6 +512,35 @@ ARGV are the options of the call, ENV its environment, FILES more files."
     (should (equal (nth 2 (concione-test--receive "(shop/build (version . \"1\"))" build '("--dry-run")))
                    1))))
 
+;;;; The verbs of an object
+
+(ert-deftest concione-the-verbs-of-an-object-are-the-apps-that-are-verbs ()
+  (let* ((rev (concione-test--rev-of nil))
+         (show `(("nix" "flake" "show" "--json" ,(concat "git+ssh://git.example/shop?rev=" rev))
+                 . (ok ,(concat "{\"apps\":{\"x86_64-linux\":{"
+                                "\"version\":{\"type\":\"app\",\"description\":\"The verb version\"},"
+                                "\"build\":{\"type\":\"app\",\"description\":\"The verb build\"},"
+                                "\"old\":{\"type\":\"app\",\"description\":\"The verb old\"},"
+                                "\"wipe\":{\"type\":\"app\",\"description\":\"Wipe the disk\"}},"
+                                "\"aarch64-darwin\":{"
+                                "\"version\":{\"type\":\"app\",\"description\":\"The verb version\"}}},"
+                                "\"packages\":{}}"))))
+         (world (append (list show)
+                        (concione-test--object nil "version" '(:autonomy read :asks ((env "the environment"))))
+                        (concione-test--object nil "build" '(:autonomy write))
+                        (concione-test--object nil "old" '(:interface "0.9" :autonomy read))))
+         (asked (concione-test--asked "(verbs shop)" world)))
+    (should (equal (concione-test--receive "(verbs shop)" world)
+                   (list (concat
+                          "(verb shop/build (:name \"build\" :autonomy write :interface \"1.0\"))\n"
+                          "(verb shop/old (wrong \"speaks interface \\\"0.9\\\", and this gateway 1\"))\n"
+                          "(verb shop/version (:name \"version\" :autonomy read :asks ((env \"the environment\")) :interface \"1.0\"))\n")
+                         "" 0)))
+    ;; An app that is not a verb is never run, not even to describe itself.
+    (should-not (seq-find (lambda (command) (member (concat "git+ssh://git.example/shop?rev=" rev "#wipe") command))
+                          asked))
+    (should (equal (nth 2 (concione-test--receive "(verbs moon)" world)) 2))))
+
 (ert-deftest concione-compositions-that-do-not-read-are-a-wrong-call ()
   (should (equal (nth 2 (seq-take (sinopia-effect-denote
                                    (concione-receive '(:compositions "/c.el")
