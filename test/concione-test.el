@@ -13,12 +13,12 @@
 
 (defconst concione-test--verbs
   `(((:name "version" :interface "1.0" :autonomy read
-      :asks ((env string)) :gives string)
+      :asks ((env "the environment")) :gives "the version")
      . ,(lambda (pairs _input)
           (concione-ask '("git" "rev-parse" "HEAD")
                         (lambda (rev) (list (sinopia-effect-out (format "1.0-%s.%s\n" (alist-get 'env pairs) rev)))))))
     ((:name "push" :interface "1.0" :autonomy write
-      :asks ((to string) (access string :secret t)) :gives string)
+      :asks ((to "where") (access "the access" secret)) :gives "where it is")
      . ,(lambda (pairs _input)
           (sinopia-effect-run-each
            (list (sinopia-effect-input (alist-get 'access pairs) (list "push" (alist-get 'to pairs))))
