@@ -14,6 +14,7 @@
 ;;   (OBJECT/VERB (WORD . VALUE)...)   handed over to the flake of OBJECT
 ;;   (COMPOSITION (WORD . VALUE)...)   a function of the compositions
 ;;   (catalog)                         what there is
+;;   (verbs OBJECT)                    the verbs of OBJECT, and what each says of itself
 ;;
 ;; Each step is said as a value, a line of Lisp:
 ;;   (step (shop/version (env . "staging")) (answered "1.0.7-staging.abcdef"))
@@ -50,7 +51,7 @@
 (defconst concione-usage
   (concat "usage: concione [--dry-run] [--yes] < MESSAGES\n"
           "       concione [--dry-run] [--yes] '(OBJECT/VERB (WORD . \"VALUE\")...)'\n"
-          "the message (catalog) lists what there is")
+          "the message (catalog) lists what there is, and (verbs OBJECT) the verbs of OBJECT")
   "What is said to a call that is wrong.")
 
 (defun concione--pair-p (pair)
@@ -274,6 +275,55 @@ on BRANCH meanwhile."
         (url (concione--commit object url branch
                                (lambda (rev) (concione--then (list 'pin object branch) 'answered rev k))))))))
 
+(defun concione--verb-names (json)
+  "The names of the verbs in JSON, what `nix flake show --json' says of a flake.
+A verb is an app that `lib.verbs' made, whose description is \"The verb NAME\":
+any other app is not asked anything, since asking runs it."
+  (let ((apps (alist-get 'apps (json-parse-string json :object-type 'alist))))
+    (seq-sort #'string<
+              (seq-uniq
+               (seq-mapcat (pcase-lambda (`(,_system . ,named))
+                             (seq-keep (pcase-lambda (`(,name . ,app))
+                                         (let ((name (symbol-name name)))
+                                           (and (listp app)
+                                                (equal (alist-get 'description app)
+                                                       (concat "The verb " name))
+                                                name)))
+                                       (and (listp named) named)))
+                           (and (listp apps) apps))))))
+
+(defun concione-verbs (context object)
+  "The plan that says the verbs of OBJECT of CONTEXT, one a line, to be read back.
+Each is (verb OBJECT/VERB INTERFACE), with what the verb says of itself at the
+commit at which the branch of the flake is now; one whose description this
+gateway does not speak to is (verb OBJECT/VERB (wrong WHY))."
+  (let ((object (format "%s" object)))
+    (pcase (cdr (assoc object (plist-get context :objects)))
+      ('nil (concione-fail (format "no object %s in the catalog" object) 2))
+      (url
+       (concione--commit
+        object url nil
+        (lambda (rev)
+          (list (sinopia-effect-ask
+                 `("nix" "flake" "show" "--json" ,(concione--at-url url rev))
+                 (concione--answer
+                  nil (lambda (json)
+                        (pcase (sinopia-try (lambda () (concione--verb-names json)))
+                          (`(ok ,names)
+                           (named-let each ((names names))
+                             (if (null names)
+                                 nil
+                               (concione--describe
+                                context url rev (car names)
+                                (lambda (interface)
+                                  (cons (sinopia-effect-out
+                                         (format "%S\n" (list 'verb (intern (concat object "/" (car names)))
+                                                              (pcase (concione--interface-wrong interface)
+                                                                ('nil interface)
+                                                                (why (list 'wrong why))))))
+                                        (each (cdr names))))))))
+                          (_ (concione-fail (format "[ERROR] %s does not say its apps" object))))))))))))))
+
 (defun concione-confirm (context text)
   "The steps that go on only if the call of CONTEXT confirms TEXT, with --yes.
 Dry, the confirmation is predicted."
@@ -402,10 +452,14 @@ is not given is nil."
 
 (defun concione--addressee (context message)
   "Who MESSAGE is for, in CONTEXT.
-One of (catalog), (composition COMPOSITION PAIRS), (object OBJECT VERB PAIRS),
-or (err REASON): `not-a-message', or `unknown' with the head of the message."
+One of (catalog), (verbs OBJECT), (composition COMPOSITION PAIRS),
+\(object OBJECT VERB PAIRS), or (err REASON): `not-a-message', or `unknown'
+with the head of the message."
   (pcase message
     ('(catalog) '(catalog))
+    ((and `(verbs ,(and object (pred symbolp)))
+          (guard (assoc (symbol-name object) (plist-get context :objects))))
+     (list 'verbs object))
     (`(,(and head (pred symbolp)) . ,pairs)
      (pcase (cons (assq head (plist-get context :compositions))
                   (split-string (symbol-name head) "/"))
@@ -426,6 +480,7 @@ or (err REASON): `not-a-message', or `unknown' with the head of the message."
   "The plan of MESSAGE in CONTEXT."
   (pcase-exhaustive (concione--addressee context message)
     ('(catalog) (list (sinopia-effect-out (concione--catalog context))))
+    (`(verbs ,object) (concione-verbs context object))
     (`(composition ,composition ,pairs) (concione--compose composition pairs))
     (`(object ,object ,verb ,pairs) (funcall (concione-send context object verb pairs) #'ignore))
     (`(err ,reason) (concione-fail (format "not a message: %S" reason) 2))))

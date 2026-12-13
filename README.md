@@ -8,6 +8,7 @@ secco, e una scrittura si legge come la sua previsione.
 
 ```sh
 concione '(catalog)'                                       # che cosa c'è
+concione '(verbs shop)'                                    # i verbi di un oggetto, e che cosa dicono di sé
 concione '(shop/version (env . "staging"))'                # un verbo di un oggetto
 concione --dry-run '(ship (service . "shop") (env . "prod"))'  # una composizione, a secco
 ```
