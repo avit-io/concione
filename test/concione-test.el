@@ -26,6 +26,24 @@
            (list (sinopia-effect-out (concat (alist-get 'to pairs) "\n")))))))
   "Two verbs: one that reads, one that writes with a secret.")
 
+(defconst concione-test--shaped
+  `(:name "deploy" :interface "1.0" :autonomy read
+    :asks ((env "where" :shape (or "staging" "prod"))
+           (rev "the commit" :shape (= 40 (any "0-9a-f")))
+           (access "the access" :secret t :shape (seq "tok-" (+ alnum)))))
+  "A verb whose words have shapes, and a secret one with its shape.")
+
+(defun concione-test--deploy (verb &rest argv)
+  "What VERB, shaped as deploy, gives with ARGV and TOKEN on its input: (OUT ERR CODE)."
+  (seq-take (sinopia-effect-denote
+             (concione-verb-plan verb
+                                 (lambda (pairs _input)
+                                   (list (sinopia-effect-out (format "%s@%s\n" (alist-get 'rev pairs)
+                                                                     (alist-get 'env pairs)))))
+                                 (sinopia-script-input :argv argv))
+             (list :files `((,sinopia-effect-stdin . ,(or (getenv "CONCIONE_TEST_TOKEN") "tok-abc1")))))
+            3))
+
 (defun concione-test--verb (name &rest argv)
   "What the verb NAME gives with ARGV: (OUT ERR CODE).
 The standard input holds TOKEN, and git says the commit abc."
@@ -61,6 +79,39 @@ The standard input holds TOKEN, and git says the commit abc."
                             (lambda (_) nil))))
     (should (equal (seq-take (sinopia-effect-denote plan) 3)
                    '("" "[ERROR] kubectl get x y: the command does not start: (no-answer (\"kubectl\" \"get\" \"x\" \"y\" \"z\"))\n" 1)))))
+
+(ert-deftest concione-a-word-has-the-shape-it-says ()
+  (let ((rev (make-string 40 ?a)))
+    (should (equal (concione-test--deploy concione-test--shaped "env=prod" (concat "rev=" rev))
+                   (list (concat rev "@prod\n") "" 0)))
+    (should (equal (concione-test--deploy concione-test--shaped "env=production" (concat "rev=" rev))
+                   '("" "deploy: misshapen env=production, not (or \"staging\" \"prod\")\n" 2)))
+    (should (equal (nth 2 (concione-test--deploy concione-test--shaped "env=prod" "rev=abc")) 2))
+    ;; The whole value, not a part of it.
+    (should (equal (nth 2 (concione-test--deploy concione-test--shaped "env=prod staging" (concat "rev=" rev))) 2))
+    ;; A secret is kept to its shape too, and its value is not said.
+    (let ((process-environment (cons "CONCIONE_TEST_TOKEN=hunter2" process-environment)))
+      (should (equal (concione-test--deploy concione-test--shaped "env=prod" (concat "rev=" rev))
+                     '("" "deploy: misshapen access (on the standard input)\n" 2))))
+    ;; Who calls it reads the shapes in the description.
+    (should (equal (concione-verb-word-shape
+                    (assq 'env (plist-get (car (read-from-string
+                                                (car (concione-test--deploy concione-test--shaped "describe"))))
+                                          :asks)))
+                   '(or "staging" "prod")))))
+
+(ert-deftest concione-a-shape-that-is-not-rx-is-the-verb-that-is-wrong ()
+  (let ((verb '(:name "deploy" :interface "1.0" :autonomy read :asks ((env "where" :shape (moon "x"))))))
+    (should (equal (concione-test--deploy verb "env=prod")
+                   '("" "[ERROR] deploy: the shape of env is not one of rx\n" 1)))
+    (should (equal (nth 2 (concione-test--deploy verb "describe")) 0))))
+
+(ert-deftest concione-a-word-is-its-name-its-doc-and-a-plist ()
+  (should (equal (concione-verb-word '(access "the access" secret)) '(access "the access" :secret t)))
+  (should (concione-verb-word-secret-p '(access "the access" secret)))
+  (should (concione-verb-word-secret-p '(access "the access" :secret t)))
+  (should-not (concione-verb-word-secret-p '(env "where" :shape (or "a" "b"))))
+  (should-not (concione-verb-word-shape '(env "where"))))
 
 ;;;; The gateway
 

@@ -13,10 +13,21 @@
 ;; (`sinopia-effect-predict'): what it would do, and then what it would give.  A word it does
 ;; not ask, or one that is missing, is a wrong call: 2.
 ;;
-;; A word may be secret, (access "..." secret): its value is never among the arguments, it
-;; comes on the standard input, and the function gets it as a secret (`sinopia-secret').  One
-;; a verb.  A verb whose answer is a secret says :secret t: what it prints is taken by who
-;; calls it as a secret.  :needs names the variables it wants in its environment.
+;; A word is (WORD DOC . PROPERTIES), and PROPERTIES are a plist that says more of its value:
+;;
+;;   (env "the environment" :shape (or "staging" "prod"))
+;;   (rev "the commit" :shape (= 40 (any "0-9a-f")))
+;;   (access "the access" :secret t)
+;;
+;; :shape is the form of the value, in `rx', whole: a value of another form is a wrong call, 2.
+;; Who calls the verb reads the shape in its description, and may write only values of that
+;; form; the verb is the one that keeps it.
+;;
+;; A secret word, :secret t (or `secret' alone, as it was first written), has its value never
+;; among the arguments: it comes on the standard input, and the function gets it as a secret
+;; (`sinopia-secret').  One a verb.  A verb whose answer is a secret says :secret t: what it
+;; prints is taken by who calls it as a secret.  :needs names the variables it wants in its
+;; environment.
 ;;
 ;; Exit codes: 0 done, 1 the verb failed, 2 the call is wrong.
 
@@ -60,12 +71,51 @@ command fed with a secret is said by its words only."
                                                                         4))
                                           (concione-why reason)))))))))
 
+(defun concione-verb-word (word)
+  "WORD of the :asks of a verb as (WORD DOC . PROPERTIES), PROPERTIES a plist.
+`secret' alone, as it was first written, is :secret t."
+  (pcase word
+    (`(,name ,doc secret . ,more) `(,name ,doc :secret t ,@more))
+    (_ word)))
+
+(defun concione-verb-word-secret-p (word)
+  "Whether WORD of the :asks of a verb is secret."
+  (plist-get (cddr (concione-verb-word word)) :secret))
+
+(defun concione-verb-word-shape (word)
+  "The shape of WORD of the :asks of a verb, in `rx', or nil if it has none."
+  (plist-get (cddr (concione-verb-word word)) :shape))
+
+(defun concione-verb-fits-p (shape text)
+  "Whether TEXT, whole, has SHAPE, a form of `rx'; without SHAPE it has."
+  (or (null shape)
+      (string-match-p (rx-to-string `(seq bos ,shape eos) t) text)))
+
+(defun concione-verb--unshapely (verb)
+  "The first word of VERB whose shape is not a form of `rx', or nil.
+It is the verb that is wrong, not who calls it."
+  (seq-some (lambda (word)
+              (let ((shape (concione-verb-word-shape word)))
+                (and shape
+                     (eq (car (sinopia-try (lambda () (rx-to-string shape t)))) 'err)
+                     (car word))))
+            (plist-get verb :asks)))
+
+(defun concione-verb--misshapen (asks pairs)
+  "The first of PAIRS whose value has not the shape its word has in ASKS.
+It is (WORD VALUE SHAPE), or nil."
+  (seq-some (pcase-lambda (`(,word . ,value))
+              (let ((shape (concione-verb-word-shape (assq word asks))))
+                (and (stringp value) (not (concione-verb-fits-p shape value))
+                     (list word value shape))))
+            pairs))
+
 (defun concione-verb--pairs (verb arguments)
   "The pairs that ARGUMENTS, each WORD=VALUE, give to VERB: a result.
 The reason of an err is `not-a-pair', `unknown-word' or `missing-word', with
-the argument or the word."
-  (let* ((asked (seq-map #'car (seq-remove (lambda (word) (eq (nth 2 word) 'secret))
-                                            (plist-get verb :asks))))
+the argument or the word, or `misshapen' with the word, its value and its
+shape."
+  (let* ((asked (seq-map #'car (seq-remove #'concione-verb-word-secret-p (plist-get verb :asks))))
          (pairs (seq-map (lambda (argument)
                            (let ((equals (string-search "=" argument)))
                              (and equals (cons (intern (substring argument 0 equals))
@@ -77,18 +127,24 @@ the argument or the word."
     (cond (unread (sinopia-err (list 'not-a-pair unread)))
           (unknown (sinopia-err (list 'unknown-word (car unknown))))
           (missing (sinopia-err (list 'missing-word missing)))
+          ((concione-verb--misshapen (plist-get verb :asks) pairs)
+           (sinopia-err (cons 'misshapen (concione-verb--misshapen (plist-get verb :asks) pairs))))
           (t (sinopia-ok pairs)))))
 
 (defun concione-verb--with-secret (verb pairs k)
   "The plan that goes on with K of PAIRS and, if VERB has a secret word, of it.
 Its value is the standard input, as a secret; without it the call is wrong."
-  (pcase (seq-find (lambda (word) (eq (nth 2 word) 'secret)) (plist-get verb :asks))
+  (pcase (seq-find #'concione-verb-word-secret-p (plist-get verb :asks))
     ('nil (funcall k pairs))
-    (`(,word . ,_)
+    ((and `(,word . ,_) asked)
      (list (sinopia-effect-read
             sinopia-effect-stdin
             (lambda (read)
               (pcase read
+                ((and `(ok ,text) (guard (not (concione-verb-fits-p (concione-verb-word-shape asked) text))))
+                 ;; Its value is not said: it is a secret.
+                 (concione-fail (format "%s: misshapen %s (on the standard input)" (plist-get verb :name) word)
+                                2))
                 ((and `(ok ,text) (guard (not (string-empty-p text))))
                  (funcall k (cons (cons word (sinopia-secret (symbol-name word) text)) pairs)))
                 (_ (concione-fail (format "%s: missing-word %s (on the standard input)"
@@ -105,7 +161,13 @@ A verb of `read' is held to reading."
          (arguments (remove "--predict" (remove "--dry-run" argv))))
     (if (equal arguments '("describe"))
         (list (sinopia-effect-out (format "%S\n" verb)))
-      (pcase-exhaustive (concione-verb--pairs verb arguments)
+      (pcase-exhaustive (if (concione-verb--unshapely verb)
+                            (list 'unshapely (concione-verb--unshapely verb))
+                          (concione-verb--pairs verb arguments))
+        (`(unshapely ,word)
+         (concione-fail (format "[ERROR] %s: the shape of %s is not one of rx" (plist-get verb :name) word)))
+        (`(err (misshapen ,word ,value ,shape))
+         (concione-fail (format "%s: misshapen %s=%s, not %S" (plist-get verb :name) word value shape) 2))
         (`(err (,why ,what))
          (concione-fail (format "%s: %s %s (asks: %s)" (plist-get verb :name) why what
                                 (mapconcat (lambda (word) (symbol-name (car word)))
