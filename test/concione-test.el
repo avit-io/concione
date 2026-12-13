@@ -13,12 +13,12 @@
 
 (defconst concione-test--verbs
   `(((:name "version" :interface "1.0" :autonomy read
-      :asks ((env "the environment")) :gives "the version")
+      :asks ((env string)) :gives string)
      . ,(lambda (pairs _input)
           (concione-ask '("git" "rev-parse" "HEAD")
                         (lambda (rev) (list (sinopia-effect-out (format "1.0-%s.%s\n" (alist-get 'env pairs) rev)))))))
     ((:name "push" :interface "1.0" :autonomy write
-      :asks ((to "where") (access "the access" secret)) :gives "where it is")
+      :asks ((to string) (access string :secret t)) :gives string)
      . ,(lambda (pairs _input)
           (sinopia-effect-run-each
            (list (sinopia-effect-input (alist-get 'access pairs) (list "push" (alist-get 'to pairs))))
@@ -526,7 +526,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                                 "\"version\":{\"type\":\"app\",\"description\":\"The verb version\"}}},"
                                 "\"packages\":{}}"))))
          (world (append (list show)
-                        (concione-test--object nil "version" '(:autonomy read :asks ((env "the environment"))))
+                        (concione-test--object nil "version" '(:autonomy read :asks ((env string))))
                         (concione-test--object nil "build" '(:autonomy write))
                         (concione-test--object nil "old" '(:interface "0.9" :autonomy read))))
          (asked (concione-test--asked "(verbs shop)" world)))
@@ -534,7 +534,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                    (list (concat
                           "(verb shop/build (:name \"build\" :autonomy write :interface \"1.0\"))\n"
                           "(verb shop/old (wrong \"speaks interface \\\"0.9\\\", and this gateway 1\"))\n"
-                          "(verb shop/version (:name \"version\" :autonomy read :asks ((env \"the environment\")) :interface \"1.0\"))\n")
+                          "(verb shop/version (:name \"version\" :autonomy read :asks ((env string)) :interface \"1.0\"))\n")
                          "" 0)))
     ;; An app that is not a verb is never run, not even to describe itself.
     (should-not (seq-find (lambda (command) (member (concat "git+ssh://git.example/shop?rev=" rev "#wipe") command))
