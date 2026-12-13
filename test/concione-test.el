@@ -113,22 +113,45 @@ The standard input holds TOKEN, and git says the commit abc."
     (use version (send service 'version :env \"staging\"))
     (done (+ 1 version))))
 
+(defun twice (service)
+  \"Ask the version twice, of a library that is given send.\"
+  (plan
+    (use one (concione-test--library-version #'send service))
+    (use two (concione-test--library-version #'send service))
+    (done (list one two))))
+
 (defun greet (name &optional greeting)
   \"Greet NAME, with GREETING or hello.\"
   (plan (done (concat (or greeting \"hello\") \" \" name))))"
   "A file of compositions, with a function that one of them uses.")
 
+(defun concione-test--rev-of (at)
+  "The commit at which AT of shop is: AT if it is one, else one made of its name."
+  (if (and at (string-match-p "\\`[0-9a-f]\\{40\\}\\'" at)) at (secure-hash 'sha1 (format "%s" at))))
+
+(defun concione-test--library-version (send service)
+  "The steps of a library: the version of SERVICE, asked with SEND.
+A library has not the four of the compositions: it is given them."
+  (sinopia-steps
+    (use version (funcall send service 'version :env "staging"))
+    (done (concat "v" version))))
+
 (defun concione-test--object (at verb interface &rest calls)
-  "The commands of the fake world for VERB of shop at AT: its description, and CALLS.
-INTERFACE is what it says of itself, and each of CALLS is (WORDS . ANSWER)."
-  (let ((app (concat "git+ssh://git.example/shop"
-                     (cond ((null at) "") ((equal at concione-test--rev) "?rev=") (t "?ref="))
-                     at "#" verb)))
-    (cons `(("nix" "run" "--refresh" ,app "--" "describe")
-            . (ok ,(format "%S\n" (append (list :name verb) interface))))
-          (seq-map (pcase-lambda (`(,words . ,answer))
-                     (cons `("nix" "run" "--refresh" ,app "--" ,@words) answer))
-                   calls))))
+  "The commands of the fake world for VERB of shop at AT: its commit, its description, and CALLS.
+INTERFACE is what it says of itself, besides its name and, unless it says another, interface 1.0; and
+each of CALLS is (WORDS . ANSWER)."
+  (let* ((rev (concione-test--rev-of at))
+         (app (concat "git+ssh://git.example/shop?rev=" rev "#" verb)))
+    (append
+     (unless (equal rev at)
+       `((("nix" "flake" "metadata" "--refresh" "--json"
+           ,(concat "git+ssh://git.example/shop" (if at (concat "?ref=" at) "")))
+          . (ok ,(format "{\"locked\":{\"rev\":%S}}" rev)))))
+     `((("nix" "run" ,app "--" "describe")
+        . (ok ,(format "%S\n" (append (list :name verb) interface '(:interface "1.0"))))))
+     (seq-map (pcase-lambda (`(,words . ,answer))
+                (cons `("nix" "run" ,app "--" ,@words) answer))
+              calls))))
 
 (defun concione-test--step (message answer)
   "The line that says the step of MESSAGE, with ANSWER."
@@ -247,7 +270,8 @@ ARGV are the options of the call, ENV its environment, FILES more files."
    `((("nix" "flake" "metadata" "--refresh" "--json" "git+ssh://git.example/shop?ref=prod")
       . (ok ,(format "{\"locked\":{\"rev\":%S}}" concione-test--rev))))
    (concione-test--object concione-test--rev "version" '(:autonomy read)
-                          '(("env=prod") . (ok "1.0\n")))
+                          '(("env=prod") . (ok "1.0\n"))
+                          '(("env=prod" "--dry-run") . (ok "1.0\n")))
    (concione-test--object concione-test--rev "build" '(:autonomy write)
                           '(("version=1.0") . (ok "step 1\nshop:1.0\n"))
                           '(("version=1.0" "--predict") . (ok "would run docker build\nshop:1.0\n")))
@@ -315,17 +339,18 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                          "it does not come\n" 1)))))
 
 (ert-deftest concione-an-access-is-a-secret-and-goes-by-the-input ()
-  (let* ((app (lambda (verb) (concat "git+ssh://git.example/shop#" verb)))
+  (let* ((app (lambda (verb) (concat "git+ssh://git.example/shop?rev=" (concione-test--rev-of nil) "#" verb)))
          (to "registry.example/shop:1")
          (words (list "image=shop:1" (concat "to=" to)))
          (world
           (append
            (concione-test--object nil "login" '(:autonomy read :secret t)
-                                  '(("to=registry.example/shop") . (ok "PASS\n")))
+                                  '(("to=registry.example/shop") . (ok "PASS\n"))
+                                  '(("to=registry.example/shop" "--dry-run") . (ok "PASS\n")))
            (concione-test--object nil "publish" '(:autonomy write))
-           `(((input "PASS" ("nix" "run" "--refresh" ,(funcall app "publish") "--" ,@words))
+           `(((input "PASS" ("nix" "run" ,(funcall app "publish") "--" ,@words))
               . (ok ,(concat "pushed\n" to "\n")))
-             ((input "PASS" ("nix" "run" "--refresh" ,(funcall app "publish") "--" ,@words "--predict"))
+             ((input "PASS" ("nix" "run" ,(funcall app "publish") "--" ,@words "--predict"))
               . (ok ,(concat "would run docker push\n" to "\n"))))))
          (login '(shop/login (to . "registry.example/shop")))
          (publish (lambda (secret) `(shop/publish (image . "shop:1") (to . ,to) (access . ,secret))))
@@ -399,14 +424,93 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                             (concione-receive '(:catalog "/k.eld")
                                               (sinopia-script-input :argv '("(sub/version (at . \"main\"))")))
                             (list :files '(("/k.eld" . "((sub . \"git+ssh://h/shop?dir=svc\"))"))
-                                  :commands '((("nix" "run" "--refresh" "git+ssh://h/shop?dir=svc&ref=main#version"
-                                                "--" "describe")
-                                               . (ok "(:name \"version\" :autonomy read)\n"))
-                                              (("nix" "run" "--refresh" "git+ssh://h/shop?dir=svc&ref=main#version"
-                                                "--")
-                                               . (ok "2.0\n")))))
+                                  :commands
+                                  `((("nix" "flake" "metadata" "--refresh" "--json" "git+ssh://h/shop?dir=svc&ref=main")
+                                     . (ok ,(format "{\"locked\":{\"rev\":%S}}" concione-test--rev)))
+                                    (("nix" "run" ,(concat "git+ssh://h/shop?dir=svc&rev=" concione-test--rev "#version")
+                                      "--" "describe")
+                                     . (ok "(:name \"version\" :interface \"1.0\" :autonomy read)\n"))
+                                    (("nix" "run" ,(concat "git+ssh://h/shop?dir=svc&rev=" concione-test--rev "#version")
+                                      "--")
+                                     . (ok "2.0\n")))))
                            3)
                  (list (concione-test--step '(sub/version (at . "main")) '(answered "2.0")) "" 0))))
+
+;;;; One commit, and what is said of it
+
+(defun concione-test--asked (text commands)
+  "The commands that concione asks for TEXT in the world of COMMANDS, in order."
+  (let ((asked nil))
+    (sinopia-effect--fold
+     (concione-receive '(:catalog "/catalog.eld" :compositions "/compositions.el")
+                       (sinopia-script-input :argv (list text)))
+     nil
+     (lambda (_ path)
+       (sinopia-ok (pcase path
+                     ("/catalog.eld" "((shop . \"git+ssh://git.example/shop\"))")
+                     ("/compositions.el" concione-test--compositions))))
+     #'ignore
+     (lambda (_ command &optional _emit)
+       (push command asked)
+       (or (cdr (assoc command commands)) (sinopia-err (list 'no-answer command))))
+     #'ignore)
+    (reverse asked)))
+
+(ert-deftest concione-a-verb-is-described-and-called-at-one-commit ()
+  ;; The branch is made a commit once, and describe and the call are both at it: what is
+  ;; pushed after the commit was asked does not change what runs.
+  (let ((app (concat "git+ssh://git.example/shop?rev=" (concione-test--rev-of "preview") "#version")))
+    (should (equal (concione-test--asked
+                    "(shop/version (at . \"preview\") (env . \"preview\"))"
+                    (concione-test--object "preview" "version" '(:autonomy read)
+                                           '(("env=preview") . (ok "1.0\n"))))
+                   `(("nix" "flake" "metadata" "--refresh" "--json" "git+ssh://git.example/shop?ref=preview")
+                     ("nix" "run" ,app "--" "describe")
+                     ("nix" "run" ,app "--" "env=preview"))))))
+
+(ert-deftest concione-what-a-commit-says-of-itself-is-asked-once ()
+  ;; The same verb twice, of a library given `send': one describe, two calls.
+  (let* ((world (concione-test--object nil "version" '(:autonomy read) '(("env=staging") . (ok "1.0\n"))))
+         (app (concat "git+ssh://git.example/shop?rev=" (concione-test--rev-of nil) "#version"))
+         (asked (concione-test--asked "(twice (service . \"shop\"))" world)))
+    (should (= (seq-count (lambda (command) (equal command `("nix" "run" ,app "--" "describe"))) asked) 1))
+    (should (= (seq-count (lambda (command) (equal command `("nix" "run" ,app "--" "env=staging"))) asked) 2))
+    (should (equal (concione-test--receive "(twice (service . \"shop\"))" world)
+                   (list (concat (concione-test--step '(shop/version (env . "staging")) '(answered "1.0"))
+                                 (concione-test--step '(shop/version (env . "staging")) '(answered "1.0"))
+                                 "(done (\"v1.0\" \"v1.0\"))\n")
+                         "" 0)))))
+
+(ert-deftest concione-a-verb-of-another-interface-is-not-asked ()
+  (let ((world (lambda (interface)
+                 (concione-test--object nil "version" interface '(("env=staging") . (ok "1.0\n"))))))
+    (should (equal (concione-test--receive "(shop/version (env . \"staging\"))"
+                                           (funcall world '(:interface "2.0" :autonomy read)))
+                   '("" "[ERROR] shop/version speaks interface \"2.0\", and this gateway 1\n" 1)))
+    (should (equal (concione-test--receive "(shop/version (env . \"staging\"))"
+                                           (funcall world '(:autonomy reads)))
+                   '("" "[ERROR] shop/version says autonomy reads: read or write\n" 1)))
+    (should (equal (nth 2 (concione-test--receive "(shop/version (env . \"staging\"))"
+                                                  (funcall world '(:interface "1.3" :autonomy read))))
+                   0))))
+
+(ert-deftest concione-dry-a-verb-that-reads-is-asked-dry ()
+  ;; One that only reads answers as ever; one that is not what it says, says what it would do.
+  (should (equal (concione-test--receive
+                  "(shop/version (env . \"staging\"))"
+                  (concione-test--object nil "version" '(:autonomy read)
+                                         '(("env=staging" "--dry-run") . (ok "1.0\n")))
+                  '("--dry-run"))
+                 (list (concione-test--step '(shop/version (env . "staging")) '(answered "1.0")) "" 0))))
+
+(ert-deftest concione-a-verb-that-writes-and-prints-nothing-has-not-answered ()
+  (let ((build (concione-test--object nil "build" '(:autonomy write)
+                                      '(("version=1") . (ok ""))
+                                      '(("version=1" "--predict") . (ok "")))))
+    (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build)
+                   '("" "[ERROR] shop/build printed no line, and its last line is its answer\n" 1)))
+    (should (equal (nth 2 (concione-test--receive "(shop/build (version . \"1\"))" build '("--dry-run")))
+                   1))))
 
 (ert-deftest concione-compositions-that-do-not-read-are-a-wrong-call ()
   (should (equal (nth 2 (seq-take (sinopia-effect-denote

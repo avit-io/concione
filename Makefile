@@ -7,7 +7,7 @@ SINOPIA ?= ../sinopia/lisp
 .PHONY: test compile
 
 test:
-	$(EMACS) --batch -Q -L $(SINOPIA) -L lisp -l test/concione-test.el -f ert-run-tests-batch-and-exit
+	$(EMACS) --batch -Q -L $(SINOPIA) -L lisp -l test/concione-test.el -l test/ob-concione-test.el -f ert-run-tests-batch-and-exit
 
 # No warning is let through.
 compile:

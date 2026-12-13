@@ -1,5 +1,10 @@
 ;;; concione.el --- Messages to repositories that answer for themselves  -*- lexical-binding: t; -*-
 
+;; Version: 1.0.0
+;; Package-Requires: ((emacs "30.1") (sinopia "0.1.0"))
+;; Keywords: tools, processes
+;; URL: https://github.com/avit-io/concione
+
 ;;; Commentary:
 ;; The gateway.  It knows no repository and no procedure: it is given a catalog, which says
 ;; the objects and where their flake is, and a file of compositions, which says how their
@@ -19,8 +24,12 @@
 ;; what it would answer is not known: the step is (unpredictable), and the dry run ends there.
 ;;
 ;; The pair `at' is not of the object but of the call: the commit, the branch or the tag at
-;; which the object is asked.  A secret goes on the standard input of the verb, never among
-;; its words: one a message.
+;; which the object is asked.  A branch or a tag, or the branch of the flake without `at', is
+;; first made a commit, and the verb is described and called at that one: what it says of
+;; itself is what runs, whatever is pushed meanwhile.  What a commit said of itself is not
+;; asked again in the call.  The gateway speaks to verbs of interface 1.x, whose autonomy is
+;; `read' or `write'.  A secret goes on the standard input of the verb, never among its words:
+;; one a message.
 
 ;;; Code:
 
@@ -102,6 +111,17 @@ A plist, or nil."
   (pcase (sinopia-try (lambda () (car (read-from-string text))))
     (`(ok ,(and interface (pred plistp))) interface)))
 
+(defun concione--interface-wrong (interface)
+  "Why INTERFACE is not one this gateway speaks to, or nil if it is.
+It speaks to interfaces 1.x, whose autonomy is `read' or `write'."
+  (let ((version (plist-get interface :interface))
+        (autonomy (plist-get interface :autonomy)))
+    (cond ((not interface) "does not describe itself")
+          ((not (and (stringp version) (string-match-p "\\`1\\(?:\\.\\|\\'\\)" version)))
+           (format "speaks interface %S, and this gateway 1" version))
+          ((not (memq autonomy '(read write)))
+           (format "says autonomy %S: read or write" autonomy)))))
+
 (defconst concione--rev "\\`[0-9a-f]\\{40\\}\\'"
   "A whole commit.")
 
@@ -114,11 +134,45 @@ URL may have its own query, as ?dir=: AT is added to it."
             (if (string-match-p concione--rev at) "rev=" "ref=")
             at)))
 
-(defun concione--argv (url at verb words)
-  "The command that asks VERB, with WORDS, of the flake at URL.
-AT is the commit, the branch or the tag, or nil."
-  ;; --refresh: a branch is asked as it is now, not as nix last saw it.
-  `("nix" "run" "--refresh" ,(concat (concione--at-url url at) "#" verb) "--" ,@words))
+(defun concione--argv (url rev verb words)
+  "The command that asks VERB, with WORDS, of the flake at URL at the commit REV.
+REV is whole, so nothing is refreshed: what is at a commit does not change."
+  `("nix" "run" ,(concat (concione--at-url url rev) "#" verb) "--" ,@words))
+
+(defun concione--commit (object url at k)
+  "The plan that goes on with K of the commit at which AT of OBJECT is now.
+URL is the address of its flake, AT a branch, a tag or nil for the branch of
+the flake.  A whole commit is itself, and nothing is asked."
+  (if (and at (string-match-p concione--rev at))
+      (funcall k at)
+    ;; --refresh: a branch is asked as it is now, not as nix last saw it.
+    (list (sinopia-effect-ask
+           `("nix" "flake" "metadata" "--refresh" "--json" ,(concione--at-url url at))
+           (concione--answer
+            nil (lambda (json)
+                  (pcase (sinopia-try (lambda () (alist-get 'rev (alist-get 'locked (json-parse-string
+                                                                                     json :object-type 'alist)))))
+                    (`(ok ,(and rev (pred stringp))) (funcall k rev))
+                    (_ (concione-fail (format "[ERROR] %s does not say the commit of %s"
+                                              object (or at "its branch")))))))))))
+
+(defun concione--describe (context url rev verb k)
+  "The plan that goes on with K of what VERB of URL at REV says of itself.
+A commit does not change, so what it said once in the call of CONTEXT is not
+asked again."
+  (let* ((described (plist-get context :described))
+         (key (list url rev verb))
+         (known (assoc key (car described))))
+    (if known
+        (funcall k (cdr known))
+      (list (sinopia-effect-ask
+             (concione--argv url rev verb '("describe"))
+             (concione--answer
+              nil (lambda (text)
+                    (let ((interface (concione--interface text)))
+                      ;; ponytail: filled as the plan is done, as :predicted.
+                      (when described (setcar described (cons (cons key interface) (car described))))
+                      (funcall k interface)))))))))
 
 (defun concione--deliver (context object message call interface k)
   "The plan that hands MESSAGE to the verb of OBJECT; then K.
@@ -129,15 +183,18 @@ whether it is dry, the environment, and the objects a prediction has changed."
         (predicted (plist-get context :predicted))
         (missing (seq-remove (lambda (variable) (concione-get variable (plist-get context :env)))
                              (plist-get interface :needs))))
-    (cond ((not interface) (concione-fail (format "[ERROR] %s does not describe itself" name)))
+    (cond ((concione--interface-wrong interface)
+           (concione-fail (format "[ERROR] %s %s" name (concione--interface-wrong interface))))
           (missing (concione-fail (format "%s wants in the environment: %s" name (string-join missing " "))
                                   2))
           ((and (eq (plist-get interface :autonomy) 'read) (member object (car predicted)))
            (list (sinopia-effect-out (format "%S\n" (list 'step message '(unpredictable))))
                  (sinopia-effect-exit 0)))
+          ;; Dry, a verb that reads is asked dry too: it does its readings as ever, and if it
+          ;; is not what it says, it says what it would change instead of changing it.
           ((eq (plist-get interface :autonomy) 'read)
            (list (sinopia-effect-ask
-                  (funcall call)
+                  (apply call (and (plist-get context :dry) '("--dry-run")))
                   (concione--answer
                    nil (lambda (out)
                          (concione--then message 'answered
@@ -154,12 +211,20 @@ whether it is dry, the environment, and the objects a prediction has changed."
                            (setcar predicted (cons object (car predicted)))
                            (cons (sinopia-effect-out (mapconcat (lambda (line) (concat line "\n"))
                                                                 (butlast lines) ""))
-                                 (concione--then message 'predicted (car (last lines)) k))))))))
+                                 (concione--last-line message 'predicted lines k))))))))
           (t (list (sinopia-effect-live
                     (funcall call)
                     (concione--answer
                      t (lambda (out)
-                         (concione--then message 'answered (car (last (split-string out "\n" t))) k)))))))))
+                         (concione--last-line message 'answered (split-string out "\n" t) k)))))))))
+
+(defun concione--last-line (message how lines k)
+  "The plan that says the step of MESSAGE with the last of LINES, then K of it.
+HOW is answered or predicted.  A verb that writes answers with its last line:
+without one it has not answered, and the call ends with 1."
+  (if lines
+      (concione--then message how (car (last lines)) k)
+    (concione-fail (format "[ERROR] %s printed no line, and its last line is its answer" (car message)))))
 
 (defun concione-send (context object verb pairs)
   "The steps that send VERB, with PAIRS, to OBJECT of CONTEXT.
@@ -181,17 +246,21 @@ symbols to strings or secrets.  The verb is first asked to describe itself."
                 (words (seq-keep (pcase-lambda (`(,word . ,value))
                                    (and (not (eq word 'at)) (not (sinopia-secret-p value))
                                         (format "%s=%s" word value)))
-                                 pairs))
-                (call (lambda (&rest more)
-                        (let ((argv (concione--argv url at verb (append words more))))
-                          (if secret (sinopia-effect-input secret argv) argv)))))
-           (list (sinopia-effect-ask
-                  (concione--argv url at verb '("describe"))
-                  (concione--answer
-                   nil (lambda (text)
-                         (concione--deliver context object
-                                            (cons (intern (concat object "/" verb)) pairs)
-                                            call (concione--interface text) k)))))))))))
+                                 pairs)))
+           ;; The verb is described and called at one commit: what it said of itself is what
+           ;; it is, whatever is pushed meanwhile.
+           (concione--commit
+            object url at
+            (lambda (rev)
+              (concione--describe
+               context url rev verb
+               (lambda (interface)
+                 (concione--deliver context object
+                                    (cons (intern (concat object "/" verb)) pairs)
+                                    (lambda (&rest more)
+                                      (let ((argv (concione--argv url rev verb (append words more))))
+                                        (if secret (sinopia-effect-input secret argv) argv)))
+                                    interface k)))))))))))
 
 (defun concione-pin (context object branch)
   "The steps that give the commit at which BRANCH of OBJECT of CONTEXT is now.
@@ -202,15 +271,8 @@ on BRANCH meanwhile."
     (lambda (k)
       (pcase (cdr (assoc object (plist-get context :objects)))
         ('nil (concione-fail (format "no object %s in the catalog" object) 2))
-        (url
-         (list (sinopia-effect-ask
-                `("nix" "flake" "metadata" "--refresh" "--json" ,(concione--at-url url branch))
-                (concione--answer
-                 nil (lambda (json)
-                       (pcase (sinopia-try (lambda () (alist-get 'rev (alist-get 'locked (json-parse-string
-                                                                                         json :object-type 'alist)))))
-                         (`(ok ,(and rev (pred stringp))) (concione--then (list 'pin object branch) 'answered rev k))
-                         (_ (concione-fail (format "[ERROR] %s does not say the commit of %s" object branch)))))))))))))
+        (url (concione--commit object url branch
+                               (lambda (rev) (concione--then (list 'pin object branch) 'answered rev k))))))))
 
 (defun concione-confirm (context text)
   "The steps that go on only if the call of CONTEXT confirms TEXT, with --yes.
@@ -262,7 +324,10 @@ Dry, the confirmation is predicted."
 ;; gives it to those four.
 ;;
 ;; The compositions are the `defun's of their file, which is code, and trusted as a script
-;; is; its other forms define what they use, and may `require' what is on the load path.  One
+;; is; its other forms define what they use, and may `require' what is on the load path.  The
+;; four are of the file of the compositions alone: a library that speaks to the objects is
+;; given them, as any function is, (shop-release #\='send service), and makes its steps with
+;; `sinopia-steps', which is `plan'.  One
 ;; is called with a message, (ship (service . "shop") (env . "prod")), and its value is said
 ;; last: (done VALUE).  The words after &optional may be left out, and are then nil; &rest has
 ;; no names, so a composition cannot have it.
@@ -413,7 +478,9 @@ or has not the form of a message, leaves with 2 and nothing is done."
                                 :dry (alist-get 'dry-run options) :yes (alist-get 'yes options)
                                 ;; ponytail: the objects a prediction changed, in a cell that the
                                 ;; plan fills as it is done: a plan of a call is done once.
-                                :predicted (list nil))))
+                                :predicted (list nil)
+                                ;; What each verb said of itself, at its commit.
+                                :described (list nil))))
              (pcase (concione--compositions context forms)
                (`(err ,condition)
                 (concione-fail (format "the compositions do not read: %s"

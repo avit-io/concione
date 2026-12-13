@@ -1,5 +1,7 @@
 ;;; concione-verb.el --- A verb that a repository offers  -*- lexical-binding: t; -*-
 
+;; Package-Requires: ((emacs "30.1") (sinopia "0.1.0"))
+
 ;;; Commentary:
 ;; A verb is one app of the flake of a repository, and it is run there.  Its interface is a
 ;; value, and it is born 1.0: what it asks, what it gives, the rule it keeps.

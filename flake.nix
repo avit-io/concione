@@ -82,7 +82,7 @@
           emacs --batch -Q -L lisp --eval '(setq byte-compile-error-on-warn t)' \
             -f batch-byte-compile lisp/*.el
           rm -f lisp/*.elc
-          emacs --batch -Q -L lisp -l test/concione-test.el -f ert-run-tests-batch-and-exit
+          emacs --batch -Q -L lisp -l test/concione-test.el -l test/ob-concione-test.el -f ert-run-tests-batch-and-exit
           touch $out
         '';
 
