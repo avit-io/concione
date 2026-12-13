@@ -105,7 +105,17 @@ The standard input holds TOKEN, and git says the commit abc."
   \"Moor.\"
   (plan
     (use branch (error \"no branch for %s\" env))
-    (done branch)))"
+    (done branch)))
+
+(defun bump (service)
+  \"Add one to the version: a slip that comes after the first message.\"
+  (plan
+    (use version (send service 'version :env \"staging\"))
+    (done (+ 1 version))))
+
+(defun greet (name &optional greeting)
+  \"Greet NAME, with GREETING or hello.\"
+  (plan (done (concat (or greeting \"hello\") \" \" name))))"
   "A file of compositions, with a function that one of them uses.")
 
 (defun concione-test--object (at verb interface &rest calls)
@@ -345,6 +355,58 @@ ARGV are the options of the call, ENV its environment, FILES more files."
 (ert-deftest concione-an-error-in-a-translation-is-a-wrong-call ()
   (should (equal (concione-test--receive "(moor (env . \"moon\"))" nil)
                  '("" "moor: no branch for moon\n" 2))))
+
+(ert-deftest concione-an-error-after-the-first-message-ends-the-call-with-1 ()
+  (should (equal (concione-test--receive
+                  "(bump (service . \"shop\"))"
+                  (concione-test--object nil "version" '(:autonomy read) '(("env=staging") . (ok "1.0\n"))))
+                 (list (concione-test--step '(shop/version (env . "staging")) '(answered "1.0"))
+                       "[ERROR] after shop/version: Wrong type argument: number-or-marker-p, \"1.0\"\n"
+                       1))))
+
+(ert-deftest concione-the-words-after-optional-may-be-left-out ()
+  (should (equal (concione-test--receive "(greet (name . \"you\"))" nil)
+                 '("(done \"hello you\")\n" "" 0)))
+  (should (equal (car (concione-test--receive "(greet (greeting . \"ciao\") (name . \"you\"))" nil))
+                 "(done \"ciao you\")\n"))
+  (should (equal (concione-test--receive "(greet (greeting . \"ciao\"))" nil)
+                 '("" "greet: asks name [greeting]\n" 2)))
+  (should (equal (nth 2 (concione-test--receive "(greet (name . \"a\") (name . \"b\"))" nil)) 2))
+  (should (string-search "(composition greet (name &optional greeting)"
+                         (car (concione-test--receive "(catalog)" nil)))))
+
+(ert-deftest concione-a-composition-with-rest-does-not-read ()
+  (should (equal (cdr (seq-take (sinopia-effect-denote
+                                 (concione-receive '(:compositions "/c.el")
+                                                   (sinopia-script-input :argv '("(catalog)")))
+                                 (list :files '(("/c.el" . "(defun all (&rest xs) (plan (done xs)))"))))
+                                3))
+                 '("the compositions do not read: all: a message gives each word by its name, and &rest has none\n"
+                   2))))
+
+(ert-deftest concione-at-is-a-text ()
+  (should (equal (concione-test--receive "(shop/version (at . t) (env . \"staging\"))" nil)
+                 '("" "not a message: (at-not-a-text (at . t))\n" 2))))
+
+(ert-deftest concione-an-address-with-a-query-keeps-it ()
+  (should (equal (concione--at-url "git+ssh://h/shop?dir=svc" "main") "git+ssh://h/shop?dir=svc&ref=main"))
+  (should (equal (concione--at-url "git+ssh://h/shop" "main") "git+ssh://h/shop?ref=main"))
+  (should (equal (concione--at-url "git+ssh://h/shop?dir=svc" concione-test--rev)
+                 (concat "git+ssh://h/shop?dir=svc&rev=" concione-test--rev)))
+  (should (equal (concione--at-url "git+ssh://h/shop?dir=svc" nil) "git+ssh://h/shop?dir=svc"))
+  ;; And the verb is asked there.
+  (should (equal (seq-take (sinopia-effect-denote
+                            (concione-receive '(:catalog "/k.eld")
+                                              (sinopia-script-input :argv '("(sub/version (at . \"main\"))")))
+                            (list :files '(("/k.eld" . "((sub . \"git+ssh://h/shop?dir=svc\"))"))
+                                  :commands '((("nix" "run" "--refresh" "git+ssh://h/shop?dir=svc&ref=main#version"
+                                                "--" "describe")
+                                               . (ok "(:name \"version\" :autonomy read)\n"))
+                                              (("nix" "run" "--refresh" "git+ssh://h/shop?dir=svc&ref=main#version"
+                                                "--")
+                                               . (ok "2.0\n")))))
+                           3)
+                 (list (concione-test--step '(sub/version (at . "main")) '(answered "2.0")) "" 0))))
 
 (ert-deftest concione-compositions-that-do-not-read-are-a-wrong-call ()
   (should (equal (nth 2 (seq-take (sinopia-effect-denote
