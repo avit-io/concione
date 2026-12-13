@@ -1,5 +1,7 @@
 ;;; ob-concione.el --- Org blocks that send their messages to concione  -*- lexical-binding: t; -*-
 
+;; Package-Requires: ((emacs "30.1"))
+
 ;;; Commentary:
 ;; The body of a `concione' block is its messages, as they are written: it goes to the
 ;; standard input of concione, and what concione answers is the result.  Nothing is evaluated
