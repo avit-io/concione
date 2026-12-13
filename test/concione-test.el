@@ -13,12 +13,12 @@
 
 (defconst concione-test--verbs
   `(((:name "version" :interface "1.0" :autonomy read
-      :asks ((env "the environment")) :gives "the version")
+      :asks ((env string)) :gives string)
      . ,(lambda (pairs _input)
           (concione-ask '("git" "rev-parse" "HEAD")
                         (lambda (rev) (list (sinopia-effect-out (format "1.0-%s.%s\n" (alist-get 'env pairs) rev)))))))
     ((:name "push" :interface "1.0" :autonomy write
-      :asks ((to "where") (access "the access" secret)) :gives "where it is")
+      :asks ((to string) (access string :secret t)) :gives string)
      . ,(lambda (pairs _input)
           (sinopia-effect-run-each
            (list (sinopia-effect-input (alist-get 'access pairs) (list "push" (alist-get 'to pairs))))
@@ -61,6 +61,98 @@ The standard input holds TOKEN, and git says the commit abc."
                             (lambda (_) nil))))
     (should (equal (seq-take (sinopia-effect-denote plan) 3)
                    '("" "[ERROR] kubectl get x y: the command does not start: (no-answer (\"kubectl\" \"get\" \"x\" \"y\" \"z\"))\n" 1)))))
+
+;;;; Types
+
+(defconst concione-test--types
+  '((environment (staging) (prod))
+    (commit :string (= 40 (any "0-9a-f")))
+    (target (branch (name string)) (commit (rev commit)))
+    (token :string (seq "tok-" (+ alnum)))
+    (unused (one)))
+  "The types of a repository.")
+
+(defconst concione-test--deploy
+  '(:name "deploy" :interface "1.0" :autonomy read
+    :asks ((env environment) (what target) (replicas nat) (access token :secret t))
+    :gives string)
+  "A verb whose words have types.")
+
+(defun concione-test--typed (verb &rest argv)
+  "What VERB gives with ARGV, the types of the tests, and tok-abc1 on its input: (OUT ERR CODE).
+It prints the pairs it is given."
+  (seq-take (sinopia-effect-denote
+             (concione-verb-plan verb (lambda (pairs _input) (list (sinopia-effect-out (format "%S\n" pairs))))
+                                 (sinopia-script-input :argv argv) concione-test--types)
+             (list :files `((,sinopia-effect-stdin . ,(or (getenv "CONCIONE_TEST_TOKEN") "tok-abc1")))))
+            3))
+
+(defconst concione-test--commit (make-string 40 ?a)
+  "A commit.")
+
+(ert-deftest concione-a-verb-gets-each-value-of-its-type ()
+  (pcase-let ((`(,out ,err ,code)
+               (concione-test--typed concione-test--deploy "env=prod"
+                                     (format "what=(commit %S)" concione-test--commit) "replicas=3")))
+    (should (equal err ""))
+    (should (= code 0))
+    (should (equal (car (read-from-string out))
+                   `((access secret access) (env prod) (what commit ,concione-test--commit) (replicas . 3)))))
+  (should (string-prefix-p "((access secret access) (env staging) (what branch \"main\")"
+                           (car (concione-test--typed concione-test--deploy "env=staging" "what=(branch \"main\")"
+                                                      "replicas=0")))))
+
+(ert-deftest concione-a-value-not-of-its-type-is-a-wrong-call ()
+  (let ((call (lambda (&rest argv) (apply #'concione-test--typed concione-test--deploy argv)))
+        (what (format "what=(commit %S)" concione-test--commit)))
+    (should (equal (funcall call "env=production" what "replicas=3")
+                   '("" "deploy: env=production is not environment\n" 2)))
+    (should (equal (nth 2 (funcall call "env=prod" "what=(commit \"xyz\")" "replicas=3")) 2))
+    (should (equal (nth 2 (funcall call "env=prod" "what=main" "replicas=3")) 2))
+    (should (equal (nth 2 (funcall call "env=prod" what "replicas=-1")) 2))
+    (should (equal (nth 2 (funcall call "env=prod" what "replicas=three")) 2))
+    (should (equal (nth 2 (funcall call "env=prod staging" what "replicas=3")) 2))
+    ;; Read, never evaluated.
+    (should (equal (nth 2 (funcall call "env=prod" "what=(commit (kill-emacs 3))" "replicas=3")) 2))
+    ;; A secret is of its type too, and its value is not said.
+    (let ((process-environment (cons "CONCIONE_TEST_TOKEN=hunter2" process-environment)))
+      (should (equal (funcall call "env=prod" what "replicas=3")
+                     '("" "deploy: access is not token (on the standard input)\n" 2))))))
+
+(ert-deftest concione-a-verb-says-the-types-it-uses ()
+  (let ((interface (car (read-from-string (car (concione-test--typed concione-test--deploy "describe"))))))
+    (should (equal (plist-get interface :asks) (plist-get concione-test--deploy :asks)))
+    (should (equal (plist-get interface :types)
+                   '((environment (staging) (prod))
+                     (target (branch (name string)) (commit (rev commit)))
+                     (token :string (seq "tok-" (+ alnum)))
+                     (commit :string (= 40 (any "0-9a-f"))))))))
+
+(ert-deftest concione-a-type-that-is-not-known-is-the-verb-that-is-wrong ()
+  (let ((moon '(:name "deploy" :interface "1.0" :autonomy read :asks ((env moon)))))
+    (should (equal (concione-test--typed moon "env=x") '("" "[ERROR] deploy: moon is not declared\n" 1)))
+    (should (equal (nth 2 (concione-test--typed moon "describe")) 0)))
+  (should (equal (cdr (concione-test--typed '(:name "deploy" :interface "1.0" :autonomy read
+                                             :asks ((access environment :secret t)))
+                                           "describe"))
+                 '("" 0)))
+  (should (equal (nth 1 (concione-test--typed '(:name "deploy" :interface "1.0" :autonomy read
+                                              :asks ((access environment :secret t)))))
+                 "[ERROR] deploy: the secret access is not of a type of strings\n"))
+  (should (concione-type-wrong '(bad) '((bad :string (moon)))))
+  (should (concione-type-wrong '(bad) '((bad ("x")))))
+  (should-not (concione-type-wrong '(target) concione-test--types)))
+
+(ert-deftest concione-a-sum-is-one-of-sinopia ()
+  (let ((card (concione-type-card 'target concione-test--types)))
+    (should (equal (sinopia-case card '(branch "main") (lambda (name) (list 'b name)) (lambda (rev) (list 'c rev)))
+                   '(b "main")))
+    (should-not (seq-some #'sinopia-law-check (sinopia-card-laws (concione-type-card 'environment concione-test--types))))))
+
+(ert-deftest concione-a-word-as-it-was-first-written-is-a-string ()
+  (should (equal (concione-verb-word '(version "the version")) '(version string)))
+  (should (equal (concione-verb-word '(access "the access" secret)) '(access string :secret t)))
+  (should (equal (concione-verb-word '(env environment)) '(env environment))))
 
 ;;;; The gateway
 
