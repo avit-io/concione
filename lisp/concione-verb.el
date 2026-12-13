@@ -4,21 +4,30 @@
 
 ;;; Commentary:
 ;; A verb is one app of the flake of a repository, and it is run there.  Its interface is a
-;; value, and it is born 1.0: what it asks, what it gives, the rule it keeps.
+;; value, and it is born 1.0: what it asks and what it gives, each word with its type.
 ;;
-;;   (:name "build" :interface "1.0" :autonomy write
-;;    :asks ((version "...") (profile "...")) :gives "..." :keeps "...")
+;;   (:name "deploy" :interface "1.0" :autonomy write
+;;    :asks ((env environment) (rev commit) (access token :secret t))
+;;    :gives image)
 ;;
-;; :autonomy is `read' or `write'.  The verb is called with the words it asks, each as
-;; WORD=VALUE, and it prints the value it gives on one line.  `describe' prints the interface
-;; instead, --dry-run is as for every plan, and --predict reads the plan as its prediction
-;; (`sinopia-effect-predict'): what it would do, and then what it would give.  A word it does
-;; not ask, or one that is missing, is a wrong call: 2.
+;; :autonomy is `read' or `write'.  A word is (NAME TYPE . PROPERTIES); the types are those of
+;; `concione-type', the base ones or declared by the repository, and :gives is a type too.  The
+;; verb is called with the words it asks, each as WORD=VALUE, and it prints the value it gives
+;; on one line.  Its function gets each value of its type: a string, a number, or (TAG ...) of
+;; a sum.  A word it does not ask, one that is missing, or a value not of its type, is a wrong
+;; call: 2.  A word whose type is not known is the verb that is wrong: 1.
 ;;
-;; A word may be secret, (access "..." secret): its value is never among the arguments, it
-;; comes on the standard input, and the function gets it as a secret (`sinopia-secret').  One
-;; a verb.  A verb whose answer is a secret says :secret t: what it prints is taken by who
-;; calls it as a secret.  :needs names the variables it wants in its environment.
+;; `describe' prints the interface instead, with :types, the declarations of the types it
+;; uses; --dry-run is as for every plan, and --predict reads the plan as its prediction
+;; (`sinopia-effect-predict'): what it would do, and then what it would give.
+;;
+;; A word may be secret, :secret t: its value is never among the arguments, it comes on the
+;; standard input, and the function gets it as a secret (`sinopia-secret').  One a verb, and
+;; of a type of strings.  A verb whose answer is a secret says :secret t: what it prints is
+;; taken by who calls it as a secret.  :needs names the variables it wants in its environment.
+;;
+;; A word as it was first written, (NAME DOC) or (NAME DOC secret), is a string: the text is
+;; not read.
 ;;
 ;; Exit codes: 0 done, 1 the verb failed, 2 the call is wrong.
 
@@ -29,6 +38,7 @@
 (require 'sinopia-sum)
 (require 'sinopia-codec)
 (require 'sinopia-effect)
+(require 'concione-type)
 
 (defun concione-get (key alist)
   "The value of the string KEY in ALIST, or nil if it is missing or empty."
@@ -62,12 +72,56 @@ command fed with a secret is said by its words only."
                                                                         4))
                                           (concione-why reason)))))))))
 
+(defun concione-verb-word (word)
+  "WORD of the :asks of a verb as (NAME TYPE . PROPERTIES).
+A word as it was first written, (NAME DOC) or (NAME DOC secret), is a string."
+  (pcase word
+    (`(,name ,(pred stringp) secret . ,_) (list name 'string :secret t))
+    (`(,name ,(pred stringp) . ,_) (list name 'string))
+    (`(,name) (list name 'string))
+    (_ word)))
+
+(defun concione-verb-word-type (word)
+  "The type of WORD of the :asks of a verb."
+  (nth 1 (concione-verb-word word)))
+
+(defun concione-verb-word-secret-p (word)
+  "Whether WORD of the :asks of a verb is secret."
+  (plist-get (cddr (concione-verb-word word)) :secret))
+
+(defun concione-verb--wrong (verb types)
+  "Why VERB, with the declarations TYPES, is not a verb, or nil if it is.
+The types of its words and of what it gives are known; a secret word is of a
+type of strings."
+  (let ((words (seq-map #'concione-verb-word (plist-get verb :asks)))
+        (gives (plist-get verb :gives)))
+    (or (concione-type-wrong (append (seq-map #'cadr words) (and gives (symbolp gives) (list gives)))
+                             types)
+        (seq-some (lambda (word)
+                    (and (plist-get (cddr word) :secret)
+                         (not (eq (cadr word) 'string))
+                         (not (eq (nth 1 (assq (cadr word) types)) :string))
+                         (format "the secret %s is not of a type of strings" (car word))))
+                  words))))
+
+(defun concione-verb--typed (verb types pairs)
+  "PAIRS, of WORD and text, as the words of VERB say with TYPES: a result.
+Each value is of the type of its word; the reason of an err is (not-of-type
+WORD TEXT TYPE)."
+  (named-let next ((pairs pairs) (typed nil))
+    (pcase pairs
+      ('nil (sinopia-ok (reverse typed)))
+      (`((,word . ,text) . ,rest)
+       (let ((type (concione-verb-word-type (assq word (plist-get verb :asks)))))
+         (pcase (concione-type-read type types text)
+           (`(ok ,value) (next rest (cons (cons word value) typed)))
+           (_ (sinopia-err (list 'not-of-type word text type)))))))))
+
 (defun concione-verb--pairs (verb arguments)
   "The pairs that ARGUMENTS, each WORD=VALUE, give to VERB: a result.
 The reason of an err is `not-a-pair', `unknown-word' or `missing-word', with
 the argument or the word."
-  (let* ((asked (seq-map #'car (seq-remove (lambda (word) (eq (nth 2 word) 'secret))
-                                            (plist-get verb :asks))))
+  (let* ((asked (seq-map #'car (seq-remove #'concione-verb-word-secret-p (plist-get verb :asks))))
          (pairs (seq-map (lambda (argument)
                            (let ((equals (string-search "=" argument)))
                              (and equals (cons (intern (substring argument 0 equals))
@@ -81,33 +135,55 @@ the argument or the word."
           (missing (sinopia-err (list 'missing-word missing)))
           (t (sinopia-ok pairs)))))
 
-(defun concione-verb--with-secret (verb pairs k)
+(defun concione-verb--with-secret (verb types pairs k)
   "The plan that goes on with K of PAIRS and, if VERB has a secret word, of it.
-Its value is the standard input, as a secret; without it the call is wrong."
-  (pcase (seq-find (lambda (word) (eq (nth 2 word) 'secret)) (plist-get verb :asks))
+Its value is the standard input, as a secret, of its type in TYPES; without it,
+or not of its type, the call is wrong."
+  (pcase (seq-find #'concione-verb-word-secret-p (plist-get verb :asks))
     ('nil (funcall k pairs))
-    (`(,word . ,_)
+    ((and `(,word . ,_) asked)
      (list (sinopia-effect-read
             sinopia-effect-stdin
             (lambda (read)
               (pcase read
+                ((and `(ok ,text)
+                      (guard (eq (car (concione-type-read (concione-verb-word-type asked) types text)) 'err)))
+                 ;; Its value is not said: it is a secret.
+                 (concione-fail (format "%s: %s is not %s (on the standard input)" (plist-get verb :name)
+                                        word (concione-verb-word-type asked))
+                                2))
                 ((and `(ok ,text) (guard (not (string-empty-p text))))
                  (funcall k (cons (cons word (sinopia-secret (symbol-name word) text)) pairs)))
                 (_ (concione-fail (format "%s: missing-word %s (on the standard input)"
                                           (plist-get verb :name) word)
                                   2)))))))))
 
-(defun concione-verb-plan (verb function input)
-  "The plan of VERB for INPUT.
-FUNCTION takes the pairs and INPUT and gives the plan.
-A verb of `read' is held to reading."
+(defun concione-verb-describe (verb types)
+  "What VERB says of itself: its interface, and the types of TYPES it uses."
+  (let ((used (concione-type-used (append (seq-map #'concione-verb-word-type (plist-get verb :asks))
+                                          (and (symbolp (plist-get verb :gives)) (list (plist-get verb :gives))))
+                                  types)))
+    (if used (append verb (list :types used)) verb)))
+
+(defun concione-verb-plan (verb function input &optional types)
+  "The plan of VERB for INPUT, with the declarations of TYPES.
+FUNCTION takes the pairs, each value of the type of its word, and INPUT, and
+gives the plan.  A verb of `read' is held to reading."
   (let* ((argv (sinopia-script-input-argv input))
          (dry (member "--dry-run" argv))
          (predict (member "--predict" argv))
          (arguments (remove "--predict" (remove "--dry-run" argv))))
-    (if (equal arguments '("describe"))
-        (list (sinopia-effect-out (format "%S\n" verb)))
-      (pcase-exhaustive (concione-verb--pairs verb arguments)
+    (cond
+     ((equal arguments '("describe"))
+      (list (sinopia-effect-out (format "%S\n" (concione-verb-describe verb types)))))
+     ((concione-verb--wrong verb types)
+      (concione-fail (format "[ERROR] %s: %s" (plist-get verb :name) (concione-verb--wrong verb types))))
+     (t
+      (pcase-exhaustive (pcase (concione-verb--pairs verb arguments)
+                          (`(ok ,pairs) (concione-verb--typed verb types pairs))
+                          (wrong wrong))
+        (`(err (not-of-type ,word ,text ,type))
+         (concione-fail (format "%s: %s=%s is not %s" (plist-get verb :name) word text type) 2))
         (`(err (,why ,what))
          (concione-fail (format "%s: %s %s (asks: %s)" (plist-get verb :name) why what
                                 (mapconcat (lambda (word) (symbol-name (car word)))
@@ -115,7 +191,7 @@ A verb of `read' is held to reading."
                         2))
         (`(ok ,pairs)
          (concione-verb--with-secret
-          verb pairs
+          verb types pairs
           (lambda (pairs)
             (let* ((plan (funcall function pairs input))
                    (plan (if (eq (plist-get verb :autonomy) 'read)
@@ -123,20 +199,20 @@ A verb of `read' is held to reading."
                            plan)))
               (cond (dry (sinopia-effect-dry plan))
                     (predict (sinopia-effect-predict plan))
-                    (t plan))))))))))
+                    (t plan)))))))))))
 
-(defun concione-verb-main (verbs)
+(defun concione-verb-main (verbs &optional types)
   "The last line of a script of VERBS: it does the one that CONCIONE_VERB names.
-VERBS is an alist from the interface of each verb to its function: see
-`concione-verb-plan'.  CONCIONE_VERB is set by the app of the flake, not by who
-calls it."
+VERBS is an alist from the interface of each verb to its function, and TYPES
+the declarations of the types of their words: see `concione-verb-plan'.
+CONCIONE_VERB is set by the app of the flake, not by who calls it."
   (sinopia-script-main
    (lambda (input)
      (pcase (seq-find (lambda (verb)
                         (equal (plist-get (car verb) :name)
                                (concione-get "CONCIONE_VERB" (sinopia-script-input-env input))))
                       verbs)
-       (`(,verb . ,function) (concione-verb-plan verb function input))
+       (`(,verb . ,function) (concione-verb-plan verb function input types))
        (_ (concione-fail "CONCIONE_VERB names no verb that is here" 2))))))
 
 (provide 'concione-verb)
