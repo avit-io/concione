@@ -1,0 +1,357 @@
+;;; concione-test.el --- The laws of concione, as tests  -*- lexical-binding: t; -*-
+
+;;; Commentary:
+;; With no world: the answers of the commands are declared, and nothing is run.
+;;   make test, or nix flake check
+
+;;; Code:
+
+(require 'ert)
+(require 'concione)
+
+;;;; A verb
+
+(defconst concione-test--verbs
+  `(((:name "version" :interface "1.0" :autonomy read
+      :asks ((env "the environment")) :gives "the version")
+     . ,(lambda (pairs _input)
+          (concione-ask '("git" "rev-parse" "HEAD")
+                        (lambda (rev) (list (sinopia-effect-out (format "1.0-%s.%s\n" (alist-get 'env pairs) rev)))))))
+    ((:name "push" :interface "1.0" :autonomy write
+      :asks ((to "where") (access "the access" secret)) :gives "where it is")
+     . ,(lambda (pairs _input)
+          (sinopia-effect-run-each
+           (list (sinopia-effect-input (alist-get 'access pairs) (list "push" (alist-get 'to pairs))))
+           (lambda (_ _) (concione-fail "no push"))
+           (list (sinopia-effect-out (concat (alist-get 'to pairs) "\n")))))))
+  "Two verbs: one that reads, one that writes with a secret.")
+
+(defun concione-test--verb (name &rest argv)
+  "What the verb NAME gives with ARGV: (OUT ERR CODE).
+The standard input holds TOKEN, and git says the commit abc."
+  (pcase-let ((`(,verb . ,function) (seq-find (lambda (verb) (equal (plist-get (car verb) :name) name))
+                                              concione-test--verbs)))
+    (seq-take (sinopia-effect-denote
+               (concione-verb-plan verb function (sinopia-script-input :argv argv))
+               (list :commands '((("git" "rev-parse" "HEAD") . (ok "abc\n"))
+                                 ((input "TOKEN" ("push" "r/x")) . (ok "")))
+                     :files `((,sinopia-effect-stdin . "TOKEN"))))
+              3)))
+
+(ert-deftest concione-a-verb-answers-and-describes-itself ()
+  (should (equal (concione-test--verb "version" "env=staging") '("1.0-staging.abc\n" "" 0)))
+  (should (equal (plist-get (car (read-from-string (car (concione-test--verb "version" "describe"))))
+                            :interface)
+                 "1.0")))
+
+(ert-deftest concione-a-wrong-call-of-a-verb-is-2 ()
+  (should (equal (concione-test--verb "version")
+                 '("" "version: missing-word env (asks: env)\n" 2)))
+  (should (equal (nth 2 (concione-test--verb "version" "env=staging" "moon=full")) 2))
+  (should (equal (nth 2 (concione-test--verb "version" "staging")) 2)))
+
+(ert-deftest concione-a-secret-word-comes-on-the-input-and-is-never-said ()
+  (should (equal (concione-test--verb "push" "to=r/x") '("r/x\n" "" 0)))
+  (should (equal (nth 2 (concione-test--verb "push" "to=r/x" "access=TOKEN")) 2))
+  (should (equal (concione-test--verb "push" "to=r/x" "--predict")
+                 '("would run push r/x < (secret access)\nr/x\n" "" 0))))
+
+(ert-deftest concione-a-command-fed-with-a-secret-fails-by-its-words ()
+  (let ((plan (concione-ask (sinopia-effect-input (sinopia-secret "s" "TOKEN") '("kubectl" "get" "x" "y" "z"))
+                            (lambda (_) nil))))
+    (should (equal (seq-take (sinopia-effect-denote plan) 3)
+                   '("" "[ERROR] kubectl get x y: the command does not start: (no-answer (\"kubectl\" \"get\" \"x\" \"y\" \"z\"))\n" 1)))))
+
+;;;; The gateway
+
+(defconst concione-test--rev "0123456789abcdef0123456789abcdef01234567"
+  "The commit the branch of shop is at.")
+
+(defconst concione-test--compositions
+  "(defun shop-test-registry (image) (concat \"registry/\" image))
+
+(defun ship (service env)
+  \"Ship the last commit of the branch of ENV.\"
+  (plan
+    (use at      (pin service env))
+    (use version (send service 'version :at at :env env))
+    (use image   (send service 'build   :at at :version version))
+    (use _       (confirm (format \"publish %s?\" image)))
+    (use to      (send service 'publish :at at :image image :to (shop-test-registry image)))
+    (done to)))
+
+(defun rebuild (service)
+  \"Build, and ask the version again.\"
+  (plan
+    (use _ (send service 'build :version \"1.0\"))
+    (send service 'version :env \"staging\")))
+
+(defun settled (service tries)
+  \"Ask the version until it is 1.0, TRIES times at most.\"
+  (plan
+    (use version (send service 'version :env \"staging\"))
+    (use _       (wait 30))
+    (cond ((equal version \"1.0\") (done version))
+          ((equal tries \"1\") (fail \"it does not come\"))
+          (t (settled service (number-to-string (1- (string-to-number tries))))))))
+
+(defun publish-there (service)
+  \"Enter the registry, and publish there.\"
+  (plan
+    (use access (send service 'login :to \"registry.example/shop\"))
+    (send service 'publish :image \"shop:1\" :to \"registry.example/shop:1\" :access access)))
+
+(defun moor (env)
+  \"Moor.\"
+  (plan
+    (use branch (error \"no branch for %s\" env))
+    (done branch)))"
+  "A file of compositions, with a function that one of them uses.")
+
+(defun concione-test--object (at verb interface &rest calls)
+  "The commands of the fake world for VERB of shop at AT: its description, and CALLS.
+INTERFACE is what it says of itself, and each of CALLS is (WORDS . ANSWER)."
+  (let ((app (concat "git+ssh://git.example/shop"
+                     (cond ((null at) "") ((equal at concione-test--rev) "?rev=") (t "?ref="))
+                     at "#" verb)))
+    (cons `(("nix" "run" "--refresh" ,app "--" "describe")
+            . (ok ,(format "%S\n" (append (list :name verb) interface))))
+          (seq-map (pcase-lambda (`(,words . ,answer))
+                     (cons `("nix" "run" "--refresh" ,app "--" ,@words) answer))
+                   calls))))
+
+(defun concione-test--step (message answer)
+  "The line that says the step of MESSAGE, with ANSWER."
+  (format "%S\n" (list 'step message answer)))
+
+(defun concione-test--receive (text commands &optional argv env files)
+  "What concione gives for TEXT, with the object shop and the compositions: (OUT ERR CODE).
+ARGV are the options of the call, ENV its environment, FILES more files."
+  (seq-take (sinopia-effect-denote
+             (concione-receive '(:catalog "/catalog.eld" :compositions "/compositions.el")
+                               (sinopia-script-input :argv (append argv (and text (list text))) :env env))
+             (list :commands commands
+                   :files (append files
+                                  `(("/catalog.eld" . "((shop . \"git+ssh://git.example/shop\"))")
+                                    ("/compositions.el" . ,concione-test--compositions)))))
+            3))
+
+(ert-deftest concione-a-reading-of-an-object-is-asked-of-its-flake ()
+  (should (equal (concione-test--receive
+                  "(shop/version (env . \"staging\"))"
+                  (concione-test--object nil "version" '(:autonomy read)
+                                         '(("env=staging") . (ok "1.0.7-staging.abcdef\n"))))
+                 (list (concione-test--step '(shop/version (env . "staging")) '(answered "1.0.7-staging.abcdef"))
+                       "" 0))))
+
+(ert-deftest concione-at-says-the-branch-or-the-commit-and-is-not-a-word-of-the-verb ()
+  (should (equal (car (concione-test--receive
+                       "(shop/version (at . \"preview\") (env . \"preview\"))"
+                       (concione-test--object "preview" "version" '(:autonomy read)
+                                              '(("env=preview") . (ok "1.0.7-preview.abcdef\n")))))
+                 (concione-test--step '(shop/version (at . "preview") (env . "preview")) '(answered "1.0.7-preview.abcdef"))))
+  (should (equal (nth 2 (concione-test--receive
+                         (format "(shop/version (at . %S) (env . \"preview\"))" concione-test--rev)
+                         (concione-test--object concione-test--rev "version" '(:autonomy read)
+                                                '(("env=preview") . (ok "1.0.7-preview.012345\n")))))
+                 0)))
+
+(ert-deftest concione-a-verb-that-writes-is-run-live-and-dry-it-is-predicted ()
+  (let ((build (concione-test--object nil "build" '(:autonomy write)
+                                      '(("version=1") . (ok "step 1\nshop:1\n"))
+                                      '(("version=1" "--predict") . (ok "would run docker build\nshop:1\n")))))
+    (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build)
+                   (list (concat "step 1\nshop:1\n"
+                                 (concione-test--step '(shop/build (version . "1")) '(answered "shop:1")))
+                         "" 0)))
+    (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build '("--dry-run"))
+                   (list (concat "would run docker build\n"
+                                 (concione-test--step '(shop/build (version . "1")) '(predicted "shop:1")))
+                         "" 0)))))
+
+(ert-deftest concione-what-the-verb-refuses-is-passed-on-with-its-code ()
+  (should (equal (concione-test--receive
+                  "(shop/version (moon . \"full\"))"
+                  (concione-test--object nil "version" '(:autonomy read)
+                                         '(("moon=full") . (err (exit 2 "" "version: unknown-word moon (asks: env)\n")))))
+                 '("" "version: unknown-word moon (asks: env)\n" 2))))
+
+(ert-deftest concione-the-credentials-are-looked-for-and-not-given ()
+  (let ((publish (concione-test--object nil "publish" '(:autonomy write :needs ("DOCKER_CONFIG"))
+                                        '(("image=shop:1") . (ok "registry/shop:1\n")))))
+    (should (equal (concione-test--receive "(shop/publish (image . \"shop:1\"))" publish)
+                   '("" "shop/publish wants in the environment: DOCKER_CONFIG\n" 2)))
+    (should (equal (nth 2 (concione-test--receive "(shop/publish (image . \"shop:1\"))" publish nil
+                                                  '(("DOCKER_CONFIG" . "/d"))))
+                   0))))
+
+(ert-deftest concione-a-wrong-message-is-2-and-nothing-is-evaluated ()
+  (should (equal (nth 2 (concione-test--receive "(shop/version" nil)) 2))
+  (should (equal (nth 2 (concione-test--receive "(moon/version (env . \"staging\"))" nil)) 2))
+  (should (equal (nth 2 (concione-test--receive "(shop/version (env . (kill-emacs 3)))"
+                                                (concione-test--object nil "version" '(:autonomy read))))
+                 2))
+  (should (equal (nth 2 (concione-test--receive "version" nil)) 2)))
+
+(ert-deftest concione-the-standard-input-is-a-sequence-of-messages ()
+  (let ((world (concione-test--object nil "version" '(:autonomy read)
+                                      '(("env=staging") . (ok "1.0\n"))
+                                      '(("env=moon") . (err (exit 1 "" "no moon\n"))))))
+    (should (equal (concione-test--receive nil world nil nil
+                                           `((,sinopia-effect-stdin
+                                              . "; two\n(shop/version (env . \"staging\"))\n(shop/version (env . \"staging\"))\n")))
+                   (list (concat (concione-test--step '(shop/version (env . "staging")) '(answered "1.0"))
+                                 (concione-test--step '(shop/version (env . "staging")) '(answered "1.0")))
+                         "" 0)))
+    ;; A verb that fails leaves the rest undone.
+    (should (equal (concione-test--receive nil world nil nil
+                                           `((,sinopia-effect-stdin
+                                              . "(shop/version (env . \"moon\"))\n(shop/version (env . \"staging\"))\n")))
+                   '("" "no moon\n" 1)))
+    ;; Nothing is done if a message does not read.
+    (should (equal (concione-test--receive nil world nil nil
+                                           `((,sinopia-effect-stdin . "(shop/version (env . \"staging\"))\n(shop/version")))
+                   '("" "the message does not read: (shop/version\n" 2)))
+    (should (equal (car (concione-test--receive nil world nil nil
+                                                `((,sinopia-effect-stdin . "(shop/version (env . \"staging\"))\n(moon)"))))
+                   ""))
+    (should (equal (nth 2 (concione-test--receive nil world nil nil `((,sinopia-effect-stdin . "  \n")))) 2))
+    (should (equal (nth 2 (concione-test--receive nil world '("--moon"))) 2))))
+
+(ert-deftest concione-the-catalog-lists-the-objects-and-the-compositions ()
+  (let ((catalog (car (concione-test--receive "(catalog)" nil))))
+    (should (string-search "(object shop \"git+ssh://git.example/shop\")\n" catalog))
+    (should (string-search "(composition ship (service env) \"Ship the last commit of the branch of ENV.\")\n"
+                           catalog))))
+
+(ert-deftest concione-without-a-world-there-is-nothing ()
+  (should (equal (seq-take (sinopia-effect-denote
+                            (concione-receive nil (sinopia-script-input :argv '("(catalog)"))))
+                           3)
+                 '("" "" 0))))
+
+;;;; Compositions
+
+(defconst concione-test--ship
+  (append
+   `((("nix" "flake" "metadata" "--refresh" "--json" "git+ssh://git.example/shop?ref=prod")
+      . (ok ,(format "{\"locked\":{\"rev\":%S}}" concione-test--rev))))
+   (concione-test--object concione-test--rev "version" '(:autonomy read)
+                          '(("env=prod") . (ok "1.0\n")))
+   (concione-test--object concione-test--rev "build" '(:autonomy write)
+                          '(("version=1.0") . (ok "step 1\nshop:1.0\n"))
+                          '(("version=1.0" "--predict") . (ok "would run docker build\nshop:1.0\n")))
+   (concione-test--object concione-test--rev "publish" '(:autonomy write)
+                          '(("image=shop:1.0" "to=registry/shop:1.0") . (ok "registry/shop:1.0\n"))
+                          '(("image=shop:1.0" "to=registry/shop:1.0" "--predict")
+                            . (ok "would run docker push\nregistry/shop:1.0\n"))))
+  "The world in which shop is shipped to prod.")
+
+(ert-deftest concione-a-composition-binds-each-answer-into-the-next-message ()
+  (let ((at `(at . ,concione-test--rev)))
+    (should (equal (concione-test--receive "(ship (service . \"shop\") (env . \"prod\"))" concione-test--ship '("--yes"))
+                   (list (concat
+                          (concione-test--step '(pin "shop" "prod") `(answered ,concione-test--rev))
+                          (concione-test--step `(shop/version ,at (env . "prod")) '(answered "1.0"))
+                          "step 1\nshop:1.0\n"
+                          (concione-test--step `(shop/build ,at (version . "1.0")) '(answered "shop:1.0"))
+                          (concione-test--step '(confirm "publish shop:1.0?") '(answered t))
+                          "registry/shop:1.0\n"
+                          (concione-test--step `(shop/publish ,at (image . "shop:1.0") (to . "registry/shop:1.0"))
+                                               '(answered "registry/shop:1.0"))
+                          "(done \"registry/shop:1.0\")\n")
+                         "" 0)))
+    ;; Without --yes, it stops at the confirmation, before publishing.
+    (should (equal (cdr (concione-test--receive "(ship (service . \"shop\") (env . \"prod\"))" concione-test--ship))
+                   '("publish shop:1.0?: again with --yes, or try with --dry-run\n" 2)))))
+
+(ert-deftest concione-a-dry-composition-is-its-prediction ()
+  (let ((at `(at . ,concione-test--rev)))
+    (should (equal (concione-test--receive "(ship (service . \"shop\") (env . \"prod\"))" concione-test--ship
+                                           '("--dry-run"))
+                   (list (concat
+                          (concione-test--step '(pin "shop" "prod") `(answered ,concione-test--rev))
+                          (concione-test--step `(shop/version ,at (env . "prod")) '(answered "1.0"))
+                          "would run docker build\n"
+                          (concione-test--step `(shop/build ,at (version . "1.0")) '(predicted "shop:1.0"))
+                          (concione-test--step '(confirm "publish shop:1.0?") '(predicted t))
+                          "would run docker push\n"
+                          (concione-test--step `(shop/publish ,at (image . "shop:1.0") (to . "registry/shop:1.0"))
+                                               '(predicted "registry/shop:1.0"))
+                          "(done \"registry/shop:1.0\")\n")
+                         "" 0))))
+  ;; An object that a prediction changed is not asked again.
+  (should (equal (concione-test--receive "(rebuild (service . \"shop\"))"
+                                         (append (concione-test--object nil "build" '(:autonomy write)
+                                                                        '(("version=1.0" "--predict") . (ok "shop:1.0\n")))
+                                                 (concione-test--object nil "version" '(:autonomy read)))
+                                         '("--dry-run"))
+                 (list (concat (concione-test--step '(shop/build (version . "1.0")) '(predicted "shop:1.0"))
+                               (concione-test--step '(shop/version (env . "staging")) '(unpredictable)))
+                       "" 0))))
+
+(ert-deftest concione-a-verb-that-fails-ends-the-composition ()
+  (should (equal (concione-test--receive "(rebuild (service . \"shop\"))"
+                                         (concione-test--object nil "build" '(:autonomy write)
+                                                                '(("version=1.0") . (err (exit 1 "step 1\n" "no disk\n")))))
+                 '("step 1\n" "no disk\n" 1))))
+
+(ert-deftest concione-a-composition-decides-on-the-values-and-goes-round ()
+  (let ((world (cons '(("sleep" "30") . (ok ""))
+                     (concione-test--object nil "version" '(:autonomy read) '(("env=staging") . (ok "0.9\n"))))))
+    (should (equal (concione-test--receive "(settled (service . \"shop\") (tries . \"2\"))" world)
+                   (list (concat (concione-test--step '(shop/version (env . "staging")) '(answered "0.9"))
+                                 (concione-test--step '(shop/version (env . "staging")) '(answered "0.9")))
+                         "it does not come\n" 1)))))
+
+(ert-deftest concione-an-access-is-a-secret-and-goes-by-the-input ()
+  (let* ((app (lambda (verb) (concat "git+ssh://git.example/shop#" verb)))
+         (to "registry.example/shop:1")
+         (words (list "image=shop:1" (concat "to=" to)))
+         (world
+          (append
+           (concione-test--object nil "login" '(:autonomy read :secret t)
+                                  '(("to=registry.example/shop") . (ok "PASS\n")))
+           (concione-test--object nil "publish" '(:autonomy write))
+           `(((input "PASS" ("nix" "run" "--refresh" ,(funcall app "publish") "--" ,@words))
+              . (ok ,(concat "pushed\n" to "\n")))
+             ((input "PASS" ("nix" "run" "--refresh" ,(funcall app "publish") "--" ,@words "--predict"))
+              . (ok ,(concat "would run docker push\n" to "\n"))))))
+         (login '(shop/login (to . "registry.example/shop")))
+         (publish (lambda (secret) `(shop/publish (image . "shop:1") (to . ,to) (access . ,secret))))
+         (real (concione-test--receive "(publish-there (service . \"shop\"))" world))
+         (dry (concione-test--receive "(publish-there (service . \"shop\"))" world '("--dry-run"))))
+    ;; The access is said by its name; its text is nowhere.
+    (should (equal real
+                   (list (concat (concione-test--step login '(answered (secret shop/login)))
+                                 "pushed\n" to "\n"
+                                 (concione-test--step (funcall publish '(secret shop/login)) `(answered ,to))
+                                 (format "%S\n" (list 'done to)))
+                         "" 0)))
+    (should-not (string-search "PASS" (car real)))
+    ;; Dry, the login is done, since it is a question, and publish is predicted with it.
+    (should (equal (car dry)
+                   (concat (concione-test--step login '(answered (secret shop/login)))
+                           "would run docker push\n"
+                           (concione-test--step (funcall publish '(secret shop/login)) `(predicted ,to))
+                           (format "%S\n" (list 'done to)))))))
+
+(ert-deftest concione-a-composition-is-called-with-its-words ()
+  (should (equal (concione-test--receive "(ship (service . \"shop\"))" nil)
+                 '("" "ship: asks service env\n" 2)))
+  (should (equal (nth 2 (concione-test--receive "(ship (service . \"shop\") (env . \"prod\") (moon . \"x\"))" nil))
+                 2)))
+
+(ert-deftest concione-an-error-in-a-translation-is-a-wrong-call ()
+  (should (equal (concione-test--receive "(moor (env . \"moon\"))" nil)
+                 '("" "moor: no branch for moon\n" 2))))
+
+(ert-deftest concione-compositions-that-do-not-read-are-a-wrong-call ()
+  (should (equal (nth 2 (seq-take (sinopia-effect-denote
+                                   (concione-receive '(:compositions "/c.el")
+                                                     (sinopia-script-input :argv '("(catalog)")))
+                                   (list :files '(("/c.el" . "(defun broken (x)"))))
+                                  3))
+                 2)))
+
+;;; concione-test.el ends here

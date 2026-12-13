@@ -1,0 +1,4 @@
+# Build products
+*.elc
+/result
+/result-*
