@@ -81,11 +81,20 @@ Otherwise the plan ends with its code, and shows what it printed unless SHOWN."
                (list (sinopia-effect-exit code))))
       (`(err ,reason) (concione-fail (format "[ERROR] nix: %s" (concione-why reason)))))))
 
+(defun concione--go-on (after k value)
+  "The plan of K of VALUE, the steps that follow AFTER.
+K is the rest of a composition, which runs when the answer comes, after the
+first message: an error in it ends the call with 1, and says after what."
+  (pcase (sinopia-try (lambda () (funcall k value)))
+    (`(ok ,plan) plan)
+    (`(err ,condition)
+     (concione-fail (format "[ERROR] after %s: %s" after (error-message-string condition))))))
+
 (defun concione--then (message how value k)
   "The plan that says the step of MESSAGE, and then K of VALUE.
 HOW is answered or predicted."
   (cons (sinopia-effect-out (format "%S\n" (list 'step message (list how value))))
-        (funcall k value)))
+        (concione--go-on (car message) k value)))
 
 (defun concione--interface (text)
   "The interface that TEXT holds, as a verb gives it to `describe'.
@@ -93,17 +102,23 @@ A plist, or nil."
   (pcase (sinopia-try (lambda () (car (read-from-string text))))
     (`(ok ,(and interface (pred plistp))) interface)))
 
+(defconst concione--rev "\\`[0-9a-f]\\{40\\}\\'"
+  "A whole commit.")
+
+(defun concione--at-url (url at)
+  "The address of the flake at URL at AT: a commit, a branch or a tag, or nil.
+URL may have its own query, as ?dir=: AT is added to it."
+  (if (null at)
+      url
+    (concat url (if (string-search "?" url) "&" "?")
+            (if (string-match-p concione--rev at) "rev=" "ref=")
+            at)))
+
 (defun concione--argv (url at verb words)
   "The command that asks VERB, with WORDS, of the flake at URL.
 AT is the commit, the branch or the tag, or nil."
   ;; --refresh: a branch is asked as it is now, not as nix last saw it.
-  `("nix" "run" "--refresh"
-    ,(concat url
-             (cond ((null at) "")
-                   ((string-match-p "\\`[0-9a-f]\\{40\\}\\'" at) (concat "?rev=" at))
-                   (t (concat "?ref=" at)))
-             "#" verb)
-    "--" ,@words))
+  `("nix" "run" "--refresh" ,(concat (concione--at-url url at) "#" verb) "--" ,@words))
 
 (defun concione--deliver (context object message call interface k)
   "The plan that hands MESSAGE to the verb of OBJECT; then K.
@@ -157,6 +172,9 @@ symbols to strings or secrets.  The verb is first asked to describe itself."
         ('nil (concione-fail (format "no object %s in the catalog" object) 2))
         ((guard (not (concione--pairs-p pairs)))
          (concione-fail (format "not a message: %S" (list 'not-pairs pairs)) 2))
+        ;; `at' goes into the address of the flake: a text, never a flag or a secret.
+        ((guard (let ((at (assq 'at pairs))) (and at (not (stringp (cdr at))))))
+         (concione-fail (format "not a message: %S" (list 'at-not-a-text (assq 'at pairs))) 2))
         (url
          (let* ((at (alist-get 'at pairs))
                 (secret (seq-find #'sinopia-secret-p (seq-map #'cdr pairs)))
@@ -179,13 +197,14 @@ symbols to strings or secrets.  The verb is first asked to describe itself."
   "The steps that give the commit at which BRANCH of OBJECT of CONTEXT is now.
 A message sent at that commit finds what it found before, whatever is pushed
 on BRANCH meanwhile."
-  (let ((object (format "%s" object)))
+  (let ((object (format "%s" object))
+        (branch (format "%s" branch)))
     (lambda (k)
       (pcase (cdr (assoc object (plist-get context :objects)))
         ('nil (concione-fail (format "no object %s in the catalog" object) 2))
         (url
          (list (sinopia-effect-ask
-                `("nix" "flake" "metadata" "--refresh" "--json" ,(concat url "?ref=" branch))
+                `("nix" "flake" "metadata" "--refresh" "--json" ,(concione--at-url url branch))
                 (concione--answer
                  nil (lambda (json)
                        (pcase (sinopia-try (lambda () (alist-get 'rev (alist-get 'locked (json-parse-string
@@ -206,7 +225,8 @@ Dry, the confirmation is predicted."
   (lambda (k)
     (if (plist-get context :dry)
         (funcall k nil)
-      (list (sinopia-effect-ask (list "sleep" (format "%s" seconds)) (lambda (_) (funcall k nil)))))))
+      (list (sinopia-effect-ask (list "sleep" (format "%s" seconds))
+                                (lambda (_) (concione--go-on 'wait k nil)))))))
 
 (defun concione--objects (text)
   "The catalog that TEXT holds, as a result: an alist from names to addresses."
@@ -244,7 +264,8 @@ Dry, the confirmation is predicted."
 ;; The compositions are the `defun's of their file, which is code, and trusted as a script
 ;; is; its other forms define what they use, and may `require' what is on the load path.  One
 ;; is called with a message, (ship (service . "shop") (env . "prod")), and its value is said
-;; last: (done VALUE).
+;; last: (done VALUE).  The words after &optional may be left out, and are then nil; &rest has
+;; no names, so a composition cannot have it.
 
 (defun concione--words (words)
   "The pairs of WORDS, :KEY VALUE...: an alist from KEY to VALUE as a string."
@@ -260,30 +281,54 @@ FORMS are evaluated, in order, where `plan', `send', `pin', `confirm' and `wait'
 mean what the commentary says, and the last four have CONTEXT."
   (sinopia-try
    (lambda ()
-     (eval `(cl-macrolet ((plan (&rest body) (cons 'sinopia-steps body)))
-              (cl-flet ((send (object verb &rest words)
-                          (concione-send ',context object verb (concione--words words)))
-                        (pin (object branch) (concione-pin ',context object branch))
-                        (confirm (text) (concione-confirm ',context text))
-                        (wait (seconds) (concione-wait ',context seconds)))
-                ,@forms))
-           t)
-     (seq-keep (pcase-lambda (`(,head ,name ,args ,doc . ,_))
-                 (and (eq head 'defun) (list name args (if (stringp doc) doc ""))))
-               forms))))
+     (let ((compositions
+            (seq-keep (lambda (form)
+                        (pcase form
+                          (`(defun ,(and name (pred symbolp)) ,(and args (pred listp)) . ,body)
+                           (list name args (if (stringp (car body)) (car body) "")))))
+                      forms)))
+       ;; A message gives each word by its name: what has no name cannot be given.
+       (pcase-dolist (`(,name ,args ,_) compositions)
+         (when-let* ((nameless (seq-find (lambda (arg) (memq arg '(&rest &body &key))) args)))
+           (error "%s: a message gives each word by its name, and %s has none" name nameless)))
+       (eval `(cl-macrolet ((plan (&rest body) (cons 'sinopia-steps body)))
+                (cl-flet ((send (object verb &rest words)
+                            (concione-send ',context object verb (concione--words words)))
+                          (pin (object branch) (concione-pin ',context object branch))
+                          (confirm (text) (concione-confirm ',context text))
+                          (wait (seconds) (concione-wait ',context seconds)))
+                  ,@forms))
+             t)
+       compositions))))
+
+(defun concione--args (args)
+  "The words that ARGS ask: (REQUIRED OPTIONAL), each a list of symbols."
+  (let ((optional (memq '&optional args)))
+    (list (seq-take-while (lambda (arg) (not (eq arg '&optional))) args)
+          (cdr optional))))
 
 (defun concione--compose (composition pairs)
-  "The plan of COMPOSITION called with PAIRS, which give each of its args once."
-  (pcase-let ((`(,name ,args ,_) composition))
+  "The plan of COMPOSITION called with PAIRS.
+They give each of its args once, those after &optional if they will: one that
+is not given is nil."
+  (pcase-let* ((`(,name ,args ,_) composition)
+               (`(,required ,optional) (concione--args args))
+               (words (seq-map #'car-safe pairs)))
     (if (not (and (concione--pairs-p pairs)
-                  (seq-set-equal-p (seq-map #'car pairs) args)
-                  (= (length pairs) (length args))))
-        (concione-fail (format "%s: asks %s" name (mapconcat #'symbol-name args " ")) 2)
+                  (seq-every-p (lambda (word) (memq word (append required optional))) words)
+                  (seq-every-p (lambda (word) (memq word words)) required)
+                  (= (length words) (length (seq-uniq words)))))
+        (concione-fail (format "%s: asks %s" name
+                               (string-join (append (seq-map #'symbol-name required)
+                                                    (seq-map (lambda (arg) (format "[%s]" arg)) optional))
+                                            " "))
+                       2)
       ;; An error before the first message, in a translation of the words of the call, is a
       ;; wrong call; after it, the verbs answer for themselves.
       (pcase (sinopia-try
               (lambda ()
-                (funcall (apply name (seq-map (lambda (arg) (alist-get arg pairs)) args))
+                (funcall (apply name (seq-map (lambda (arg) (alist-get arg pairs))
+                                              (append required optional)))
                          (lambda (value) (list (sinopia-effect-out (format "%S\n" (list 'done value))))))))
         (`(ok ,plan) plan)
         (`(err ,condition) (concione-fail (format "%s: %s" name (error-message-string condition)) 2))))))
