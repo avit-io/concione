@@ -13,6 +13,7 @@ Dalla riga di comando, con il =concione= di chi l'ha fatto suo:
 concione '(catalog)'                          # che cosa c'è
 concione '(verbs shop (at . "main"))'         # che cosa sa fare shop
 concione '(shop/version (at . "main") (env . "staging"))'   # chiederglielo
+concione --help                               # come si chiama, con esempi dal catalogo
 #+end_src
 
 Da Emacs, un blocco =concione= (capitolo 10). Le parole sono coppie, i

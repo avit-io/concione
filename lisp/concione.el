@@ -57,18 +57,43 @@
 (defconst concione-options
   '((dry-run flag "do the readings, and say what would change instead of changing it")
     (yes flag "let every step change the world, without asking")
-    (confirm flag "ask the person at the terminal before each step that changes the world"))
+    (confirm flag "ask at the terminal before each step that would change the world")
+    (help flag "say how concione is called, with examples from its catalog"))
   "The options of a call: they hold for every message.")
 
-(defconst concione-usage
-  (concat "usage: concione [--dry-run | --yes | --confirm] < MESSAGES\n"
-          "       concione [--dry-run | --yes | --confirm] '(OBJECT/VERB (at . \"REF\") (WORD . \"VALUE\")...)'\n"
-          "       concione [--dry-run | --yes | --confirm] '(COMPOSITION (WORD . \"VALUE\")...)'\n"
-          "the message (catalog) lists what there is, and (verbs OBJECT (at . REF)) the verbs\n"
-          "of OBJECT at REF, a branch, a tag or a commit: every message to an object says its at\n"
-          "without --yes or --confirm nothing changes the world: a call that would is stopped\n"
-          "before it does; --confirm asks before each step that would")
-  "What is said to a call that is wrong.")
+(defun concione--usage (context)
+  "How concione is called, with examples made of the catalog of CONTEXT.
+The first object and the first composition that asks words are the examples;
+without them, their place is held by names in capitals.  It is what --help says,
+and what a wrong call is told."
+  (let* ((object (or (caar (plist-get context :objects)) "OBJECT"))
+         (composition (seq-find (lambda (composition) (car (concione--args (nth 1 composition))))
+                                (plist-get context :compositions)))
+         (example (lambda (message what)
+                    (let ((call (format "  concione '%s'" message)))
+                      (if (< (length call) 62) (format "%-62s %s\n" call what)
+                        (format "%s\n%-62s %s\n" call "" what))))))
+    (concat
+     "usage: concione [--dry-run | --yes | --confirm] 'MESSAGE'\n"
+     "       concione [--dry-run | --yes | --confirm] < a file of messages, one or more\n"
+     "A message is Lisp, read and never run.  A word is (WORD . \"TEXT\").\n"
+     (funcall example "(catalog)" "what there is")
+     (funcall example (format "(verbs %s (at . \"main\"))" object)
+              (format "the verbs of %s at main" object))
+     (funcall example (format "(%s/VERB (at . \"main\") (WORD . \"TEXT\")...)" object)
+              (format "a verb of %s at main" object))
+     (funcall example
+              (if composition
+                  (format "(%s %s)" (car composition)
+                          (mapconcat (lambda (word) (format "(%s . \"TEXT\")" word))
+                                     (car (concione--args (nth 1 composition))) " "))
+                "(COMPOSITION (WORD . \"TEXT\")...)")
+              (format "the composition %s" (if composition (car composition) "COMPOSITION")))
+     "at is a branch, a tag or a commit, and it is always said.\n"
+     "Without --yes or --confirm nothing changes the world: a call that would is stopped first.\n"
+     (mapconcat (pcase-lambda (`(,name ,_ ,doc)) (format "  --%-10s%s" name doc))
+                (seq-remove (lambda (option) (eq (car option) 'help)) concione-options)
+                "\n"))))
 
 (defun concione--pair-p (pair)
   "Whether PAIR is (KEY . VALUE).
@@ -597,7 +622,7 @@ with the head of the message."
   "The plan of the messages of TEXT, one after the other.
 See `concione-receive'."
   (pcase-exhaustive (concione-messages text)
-    ('(ok nil) (concione-fail concione-usage 2))
+    ('(ok nil) (concione-fail (concione--usage context) 2))
     (`(ok ,messages)
      ;; ponytail: only to whom each message goes is checked before anything is done; a verb
      ;; or a word that is not there is said when its turn comes.
@@ -662,15 +687,17 @@ leaves with 2 and nothing is done."
                (`(ok ,compositions)
                 (let ((context (append (list :compositions compositions) context)))
                   (pcase arguments
+                    ((guard (alist-get 'help options))
+                     (list (sinopia-effect-out (concat (concione--usage context) "\n"))))
                     ('nil (list (sinopia-effect-read
                                  sinopia-effect-stdin
                                  (lambda (read)
                                    (pcase read
                                      (`(ok ,text) (concione--sequence context text))
-                                     (_ (concione-fail concione-usage 2)))))))
+                                     (_ (concione-fail (concione--usage context) 2)))))))
                     (`(,text) (concione--sequence context text))
-                    (_ (concione-fail concione-usage 2))))))))))))
-    (_ (concione-fail concione-usage 2))))
+                    (_ (concione-fail (concione--usage context) 2))))))))))))
+    (_ (concione-fail (concione--usage nil) 2))))
 
 (provide 'concione)
 ;;; concione.el ends here
