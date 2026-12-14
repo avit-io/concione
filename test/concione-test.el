@@ -212,6 +212,10 @@ It prints the pairs it is given."
     (use two (concione-test--library-version #'send service))
     (done (list one two))))
 
+(defun aim (service)
+  \"Ask the version at a target that is a value of a sum.\"
+  (plan (send service 'version :target '(commit \"0123\"))))
+
 (defun greet (name &optional greeting)
   \"Greet NAME, with GREETING or hello.\"
   (plan (done (concat (or greeting \"hello\") \" \" name))))"
@@ -429,6 +433,36 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                    (list (concat (concione-test--step '(shop/version (env . "staging")) '(answered "0.9"))
                                  (concione-test--step '(shop/version (env . "staging")) '(answered "0.9")))
                          "it does not come\n" 1)))))
+
+(ert-deftest concione-a-value-of-a-sum-goes-to-the-verb-as-lisp ()
+  (should (equal (concione-test--receive
+                  "(aim (service . \"shop\"))"
+                  (concione-test--object nil "version" '(:autonomy read)
+                                         '(("target=(commit \"0123\")") . (ok "1.0\n"))))
+                 (list (concat (concione-test--step '(shop/version (target . "(commit \"0123\")"))
+                                                    '(answered "1.0"))
+                               "(done \"1.0\")\n")
+                       "" 0))))
+
+(ert-deftest concione-an-answer-is-of-the-type-the-verb-gives ()
+  (let ((count (lambda (answer)
+                 (concione-test--receive "(shop/count)"
+                                         (concione-test--object nil "count" '(:autonomy read :gives nat)
+                                                                `(() . (ok ,answer)))))))
+    (should (equal (funcall count "7\n")
+                   (list (concione-test--step '(shop/count) '(answered 7)) "" 0)))
+    (should (equal (funcall count "seven\n")
+                   '("" "[ERROR] shop/count answered \"seven\", which is not nat\n" 1)))))
+
+(ert-deftest concione-dry-a-wait-is-said-and-not-waited ()
+  (should (equal (car (concione-test--receive
+                       "(settled (service . \"shop\") (tries . \"1\"))"
+                       (concione-test--object nil "version" '(:autonomy read)
+                                              '(("env=staging" "--dry-run") . (ok "1.0\n")))
+                       '("--dry-run")))
+                 (concat (concione-test--step '(shop/version (env . "staging")) '(answered "1.0"))
+                         (concione-test--step '(wait 30) '(predicted nil))
+                         "(done \"1.0\")\n"))))
 
 (ert-deftest concione-an-access-is-a-secret-and-goes-by-the-input ()
   (let* ((app (lambda (verb) (concat "git+ssh://git.example/shop?rev=" (concione-test--rev-of nil) "#" verb)))
