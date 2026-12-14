@@ -590,9 +590,11 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                      ("/catalog.eld" "((shop . \"git+ssh://git.example/shop\"))")
                      ("/compositions.el" concione-test--compositions))))
      #'ignore
-     (lambda (_ command _emit _live)
-       (push command asked)
-       (or (cdr (assoc command commands)) (sinopia-err (list 'no-answer command))))
+     (lambda (_ told _emit _streams)
+       ;; What a command tells is not what it is: the world knows it by its words.
+       (setq told (pcase told (`(told ,_ ,command) command) (_ told)))
+       (push told asked)
+       (or (cdr (assoc told commands)) (sinopia-err (list 'no-answer told))))
      #'ignore)
     (reverse asked)))
 
@@ -740,6 +742,21 @@ writes them back after a change."
                   (lambda (_pairs _input) (append (concione-write "/f" "new") (concione-give "ok")))
                   nil '(:files (("/f" . "old")) :stdin "S"))
                  '(("/f" . "new")))))
+
+(ert-deftest concione-a-command-tells-what-it-says ()
+  "Told nothing, a reading is quiet while it goes well; failed, it tells why, and the verb too."
+  (let ((verb '(:name "v" :interface "1.0" :autonomy read))
+        (ask (lambda (streams) (lambda (_pairs _input)
+                                 (concione-ask (concione-told streams '("nix" "eval")) #'concione-give)))))
+    (should (equal (concione-verb-try verb (funcall ask nil) nil
+                                      '(:commands ((("nix" "eval") . (ok "1\n")))))
+                   '("\"1\"\n" "" 0)))
+    (should (equal (concione-verb-try verb (funcall ask '(out err)) nil
+                                      '(:commands ((("nix" "eval") . (ok "1\n")))))
+                   '("\"1\"\n" "1\n" 0)))
+    (should (equal (concione-verb-try verb (funcall ask nil) nil
+                                      '(:commands ((("nix" "eval") . (err (exit 1 "" "no\n"))))))
+                   '("" "no\nnix eval: it exits with 1\n" 1)))))
 
 (ert-deftest concione-a-command-that-fails-is-given-to-the-verb-or-ends-it ()
   (let ((run (lambda (plan) (seq-take (sinopia-effect-denote plan '(:commands ((("false") . (err (exit 3 "o" "e\n")))))) 3))))

@@ -179,6 +179,12 @@ URL may have its own query, as ?dir=: AT is added to it."
 REV is whole, so nothing is refreshed: what is at a commit does not change."
   `("nix" "run" ,(concat (concione--at-url url rev) "#" verb) "--" ,@words))
 
+(defun concione--quiet (argv)
+  "ARGV, a command of the gateway, that tells nothing while it goes well.
+What the gateway does to reach a verb, fetching and evaluating, is not a step
+of the composition: the story has the steps.  If it fails, it tells why."
+  (sinopia-effect-told nil argv))
+
 (defun concione--commit (object url at k)
   "The plan that goes on with K of the commit at which AT of OBJECT is now.
 URL is the address of its flake, AT a branch, a tag or nil for the branch of
@@ -187,7 +193,7 @@ the flake.  A whole commit is itself, and nothing is asked."
       (funcall k at)
     ;; --refresh: a branch is asked as it is now, not as nix last saw it.
     (list (sinopia-effect-ask
-           `("nix" "flake" "metadata" "--refresh" "--json" ,(concione--at-url url at))
+           (concione--quiet `("nix" "flake" "metadata" "--refresh" "--json" ,(concione--at-url url at)))
            (concione--answer
             (lambda (json)
                   (pcase (sinopia-try (lambda () (alist-get 'rev (alist-get 'locked (json-parse-string
@@ -331,8 +337,8 @@ gateway does not speak to is (verb OBJECT/VERB (wrong WHY))."
         object url nil
         (lambda (rev)
           (list (sinopia-effect-ask
-                 `("nix" "eval" "--json" "--impure" ,(concat (concione--at-url url rev) "#apps")
-                   "--apply" ,concione--verbs-of-system)
+                 (concione--quiet `("nix" "eval" "--json" "--impure" ,(concat (concione--at-url url rev) "#apps")
+                                    "--apply" ,concione--verbs-of-system))
                  (concione--answer
                   (lambda (json)
                         (pcase (sinopia-try (lambda () (concione--verb-names json)))

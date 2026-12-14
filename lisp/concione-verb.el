@@ -85,7 +85,13 @@ A secret is given as its text, which who calls takes again as a secret."
 
 (defun concione-verb--argv-shown (argv)
   "ARGV, as it is said when it fails: its first words, not its secret."
-  (sinopia-codec-show sinopia-argv (seq-take (pcase argv (`(input ,_ ,words) words) (_ argv)) 4)))
+  (sinopia-codec-show sinopia-argv
+                      (seq-take (named-let words ((command argv))
+                                  (pcase command
+                                    (`(input ,_ ,inner) (words inner))
+                                    (`(told ,_ ,inner) (words inner))
+                                    (_ command)))
+                                4)))
 
 (defun concione-verb--answer (argv k on-failure)
   "What the answer to ARGV becomes: K of the text, ON-FAILURE, or a failure."
@@ -137,6 +143,14 @@ If it cannot, ON-FAILURE has (nil \"\" WHY); without it the verb fails."
   "The command ARGV with SECRET on its standard input, for `concione-ask'."
   (sinopia-effect-input secret argv))
 
+(defun concione-told (streams command)
+  "COMMAND, of which STREAMS, some of out and err, are the story as they come.
+A command that does not say tells its error; `concione-live' its output too.
+nil is a command that tells nothing while it goes well; (out err) a reading
+that who watches sees as it goes, as long tests.  A command that fails tells
+its error however it said.  For `concione-ask' and the others."
+  (sinopia-effect-told streams command))
+
 (defun concione-env (name input)
   "The value of the environment variable NAME in INPUT, nil if missing or empty.
 INPUT is the second argument of the function of a verb."
@@ -145,7 +159,8 @@ INPUT is the second argument of the function of a verb."
 (defconst concione-verb-vocabulary
   '((concione-verb-main 1 . 2) (concione-give 1 . 1) (concione-fail 1 . 2) (concione-say 1 . 1)
     (concione-ask 2 . 3) (concione-run 2 . 3) (concione-live 2 . 3) (concione-read 2 . 3)
-    (concione-write 2 . 2) (concione-input 2 . 2) (concione-env 2 . 2) (concione-get 2 . 2)
+    (concione-write 2 . 2) (concione-input 2 . 2) (concione-told 2 . 2)
+    (concione-env 2 . 2) (concione-get 2 . 2)
     (concione-why 1 . 1) (concione-verb-try 3 . 6) (concione-verb-files 3 . 6)
     (concione-verb-load 1 . 1))
   "The functions a script of verbs may call, with their arity: interface 1.0.
