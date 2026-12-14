@@ -146,7 +146,8 @@ INPUT is the second argument of the function of a verb."
   '((concione-verb-main 1 . 2) (concione-give 1 . 1) (concione-fail 1 . 2) (concione-say 1 . 1)
     (concione-ask 2 . 3) (concione-run 2 . 3) (concione-live 2 . 3) (concione-read 2 . 3)
     (concione-write 2 . 2) (concione-input 2 . 2) (concione-env 2 . 2) (concione-get 2 . 2)
-    (concione-why 1 . 1) (concione-verb-try 3 . 6) (concione-verb-load 1 . 1))
+    (concione-why 1 . 1) (concione-verb-try 3 . 6) (concione-verb-files 3 . 6)
+    (concione-verb-load 1 . 1))
   "The functions a script of verbs may call, with their arity: interface 1.0.
 They do not change within 1.x: a test holds them.")
 
@@ -338,14 +339,23 @@ Nothing is run: WORLD answers, (:commands ((ARGV . ANSWER) ...) :files ((PATH
 and :stdin what the standard input holds, a secret word.  ENV is the
 environment, an alist of strings; TYPES as for `concione-verb-plan'.  For the
 tests of a script of verbs."
+  (seq-take (concione-verb--denote verb function argv world env types) 3))
+
+(defun concione-verb-files (verb function argv &optional world env types)
+  "The files of WORLD after VERB, done by FUNCTION, with ARGV: ((PATH . TEXT) ...).
+As `concione-verb-try', for a verb that writes."
+  (seq-remove (lambda (file) (equal (car file) sinopia-effect-stdin))
+              (nth 3 (concione-verb--denote verb function argv world env types))))
+
+(defun concione-verb--denote (verb function argv world env types)
+  "What Sinopia makes of the plan of VERB in WORLD: see `concione-verb-try'."
   (let ((stdin (plist-get world :stdin)))
-    (seq-take (sinopia-effect-denote
-               (concione-verb-plan verb function (sinopia-script-input :argv argv :env env) types)
-               (if stdin
-                   (list :commands (plist-get world :commands)
-                         :files (cons (cons sinopia-effect-stdin stdin) (plist-get world :files)))
-                 world))
-              3)))
+    (sinopia-effect-denote
+     (concione-verb-plan verb function (sinopia-script-input :argv argv :env env) types)
+     (list :commands (plist-get world :commands)
+           :files (if stdin
+                      (cons (cons sinopia-effect-stdin stdin) (plist-get world :files))
+                    (plist-get world :files))))))
 
 (defun concione-verb-load (file)
   "Load the script of verbs FILE for its tests, without running it."

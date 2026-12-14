@@ -34,7 +34,7 @@ Uno script di verbi scrive Emacs Lisp e queste funzioni, e nient'altro:
 #+end_src
 
 #+RESULTS:
-: (concione-verb-main concione-give concione-fail concione-say concione-ask concione-run concione-live concione-read concione-write concione-input concione-env concione-get concione-why concione-verb-try concione-verb-load)
+: (concione-verb-main concione-give concione-fail concione-say concione-ask concione-run concione-live concione-read concione-write concione-input concione-env concione-get concione-why concione-verb-try concione-verb-files concione-verb-load)
 
 | funzione                                   | che cosa fa                                             |
 |--------------------------------------------+---------------------------------------------------------|
@@ -46,7 +46,7 @@ Uno script di verbi scrive Emacs Lisp e queste funzioni, e nient'altro:
 | =concione-input=                           | un comando col segreto sull'ingresso                    |
 | =concione-env=, =concione-get=             | una variabile dell'ingresso; di una lista               |
 | =concione-why=                             | perché un comando non ha risposto, in una riga          |
-| =concione-verb-try=, =concione-verb-load=  | per i test: un verbo in un mondo di valori; lo script   |
+| =concione-verb-try=, =concione-verb-files=, =concione-verb-load= | per i test: un verbo in un mondo di valori; i file dopo; lo script |
 
 Un piano è una lista di passi: due piani sono uno con =append=, un passo e
 un piano con =cons=. Un comando risponde alla sua continuazione col testo

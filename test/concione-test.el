@@ -734,6 +734,13 @@ writes them back after a change."
                   nil '(:stdin "TOKEN"))
                  '("\"TOKEN\"\n" "" 0))))
 
+(ert-deftest concione-verb-files-are-those-after-the-verb ()
+  (should (equal (concione-verb-files
+                  '(:name "v" :interface "1.0" :autonomy write)
+                  (lambda (_pairs _input) (append (concione-write "/f" "new") (concione-give "ok")))
+                  nil '(:files (("/f" . "old")) :stdin "S"))
+                 '(("/f" . "new")))))
+
 (ert-deftest concione-a-command-that-fails-is-given-to-the-verb-or-ends-it ()
   (let ((run (lambda (plan) (seq-take (sinopia-effect-denote plan '(:commands ((("false") . (err (exit 3 "o" "e\n")))))) 3))))
     (should (equal (funcall run (concione-ask '("false") #'concione-give)) '("" "e\nfalse: it exits with 3\n" 1)))
