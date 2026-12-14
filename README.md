@@ -32,6 +32,19 @@ estende.
 | le composizioni         | un file di `defun`, di chi lo usa                               |
 | i verbi                 | in ogni repository, con `lib.verbs`                             |
 
+## Che cosa esce
+
+Un verbo e il gateway escono allo stesso modo:
+
+| dove            | che cosa                                                          |
+|-----------------|-------------------------------------------------------------------|
+| uscita standard | solo valori, una riga di Lisp ciascuno, da rileggere con `read`   |
+| errore standard | il racconto, per chi guarda: ciò che i comandi dicono, e perché è fallito |
+| codice          | 0 fatto, 1 fallito, 2 messaggio sbagliato e niente fatto, 3 a secco non si vede oltre |
+
+Un verbo dà un valore solo, con `concione-give`; il gateway dà un `(step …)` per messaggio e
+per ultimo `(done VALORE)`. Chi fallisce non dà niente: lo dicono il codice e il racconto.
+
 ## Farlo proprio
 
 ```nix
@@ -48,7 +61,7 @@ con nient'altro. Un repository espone i suoi verbi con `lib.verbs`.
 ## Un verbo
 
 Un verbo è un'app del flake del suo repository. Dice di sé un'interfaccia, `1.x`, e la sua
-autonomia, `read` o `write`; riceve le parole come `PAROLA=VALORE` e stampa ciò che dà.
+autonomia, `read` o `write`; riceve le parole come `PAROLA=VALORE` e dà un valore.
 
 ```elisp
 ;;; verbs.el --- I verbi di shop  -*- lexical-binding: t; -*-
@@ -56,10 +69,10 @@ autonomia, `read` o `write`; riceve le parole come `PAROLA=VALORE` e stampa ciò
 
 (concione-verb-main
  `(((:name "version" :interface "1.0" :autonomy read
-     :asks ((env "l'ambiente")) :gives "la versione per quell'ambiente")
+     :asks ((env string)) :gives string)
     . ,(lambda (pairs input)
          (let ((count (or (concione-get "CONCIONE_COUNT" (sinopia-script-input-env input)) "0")))
-           (list (sinopia-effect-out (format "1.0.%s-%s\n" count (alist-get 'env pairs)))))))))
+           (concione-give (format "1.0.%s-%s" count (alist-get 'env pairs)))))))
 ```
 
 ```nix

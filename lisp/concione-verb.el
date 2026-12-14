@@ -12,24 +12,28 @@
 ;;
 ;; :autonomy is `read' or `write'.  A word is (NAME TYPE . PROPERTIES); the types are those of
 ;; `concione-type', the base ones or declared by the repository, and :gives is a type too.  The
-;; verb is called with the words it asks, each as WORD=VALUE, and it prints the value it gives
-;; on one line.  Its function gets each value of its type: a string, a number, or (TAG ...) of
-;; a sum.  A word it does not ask, one that is missing, or a value not of its type, is a wrong
-;; call: 2.  A word whose type is not known is the verb that is wrong: 1.
+;; verb is called with the words it asks, each as WORD=VALUE.  Its function gets each value of
+;; its type: a string, a number, or (TAG ...) of a sum.  A word it does not ask, one that is
+;; missing, or a value not of its type, is a wrong call: 2.  A word whose type is not known is
+;; the verb that is wrong: 1.
+;;
+;; What comes out of a verb is in three places.  The standard output is the value it gives,
+;; and nothing else: one line of Lisp, read back by who called it (`concione-give').  The
+;; standard error is the story, for who watches: what its commands tell as they go (Sinopia
+;; puts it there), and why it failed.  The code says how it ended: 0 it gave, 1 it failed, 2
+;; the call is wrong; a verb that failed gives nothing.
 ;;
 ;; `describe' prints the interface instead, with :types, the declarations of the types it
 ;; uses; --dry-run is as for every plan, and --predict reads the plan as its prediction
-;; (`sinopia-effect-predict'): what it would do, and then what it would give.
+;; (`sinopia-effect-predict'): it tells what it would do, and gives what it would give.
 ;;
 ;; A word may be secret, :secret t: its value is never among the arguments, it comes on the
 ;; standard input, and the function gets it as a secret (`sinopia-secret').  One a verb, and
-;; of a type of strings.  A verb whose answer is a secret says :secret t: what it prints is
-;; taken by who calls it as a secret.  :needs names the variables it wants in its environment.
+;; of a type of strings.  A verb whose answer is a secret says :secret t: the string it gives
+;; is taken by who calls it as a secret.
 ;;
 ;; A word as it was first written, (NAME DOC) or (NAME DOC secret), is a string: the text is
 ;; not read.
-;;
-;; Exit codes: 0 done, 1 the verb failed, 2 the call is wrong.
 
 ;;; Code:
 
@@ -46,10 +50,22 @@
     (and value (not (string-empty-p value)) value)))
 
 (defun concione-why (reason)
-  "Why a command did not answer, from REASON, on one line."
+  "Why a command did not answer, from REASON, on one line.
+What it said on its standard error is not repeated: it is the story, and
+who watches has seen it."
   (pcase reason
-    (`(exit ,_ ,stdout ,stderr) (string-join (split-string (concat stdout "\n" stderr) "\n" t) " "))
+    (`(exit ,code . ,_) (format "it exits with %s" code))
     (_ (format "the command does not start: %S" reason))))
+
+(defun concione-line (value)
+  "VALUE as one line of Lisp, to be read back: a newline in a string is \\n."
+  (let ((print-escape-newlines t)) (concat (prin1-to-string value) "\n")))
+
+(defun concione-give (value)
+  "The plan that gives VALUE: what a verb prints on its standard output.
+A secret is given as its text, which who calls takes again as a secret."
+  (list (sinopia-effect-out
+         (concione-line (if (sinopia-secret-p value) (sinopia-secret-text value) value)))))
 
 (defun concione-fail (text &optional code)
   "The plan that says TEXT on stderr and exits with CODE, or with 1."
@@ -175,7 +191,7 @@ gives the plan.  A verb of `read' is held to reading."
          (arguments (remove "--predict" (remove "--dry-run" argv))))
     (cond
      ((equal arguments '("describe"))
-      (list (sinopia-effect-out (format "%S\n" (concione-verb-describe verb types)))))
+      (list (sinopia-effect-out (concione-line (concione-verb-describe verb types)))))
      ((concione-verb--wrong verb types)
       (concione-fail (format "[ERROR] %s: %s" (plist-get verb :name) (concione-verb--wrong verb types))))
      (t
