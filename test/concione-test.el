@@ -309,8 +309,11 @@ ARGV are the options of the call, ENV its environment, FILES more files."
   (let ((build (concione-test--object nil "build" '(:autonomy write)
                                       '(("version=1") . (ok "\"shop:1\"\n"))
                                       '(("version=1" "--predict") . (ok "\"shop:1\"\n")))))
-    (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build)
+    (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build '("--yes"))
                    (list (concione-test--step '(shop/build (version . "1")) '(answered "shop:1")) "" 0)))
+    ;; Without --yes it is not run at all.
+    (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build)
+                   '("" "shop/build changes the world: again with --yes, or try with --dry-run\n" 2)))
     (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build '("--dry-run"))
                    (list (concione-test--step '(shop/build (version . "1")) '(predicted "shop:1")) "" 0)))))
 
@@ -411,9 +414,9 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                                                '(answered "registry/shop:1.0"))
                           "(done \"registry/shop:1.0\")\n")
                          "" 0)))
-    ;; Without --yes, it stops at the confirmation, before publishing.
+    ;; Without --yes, it stops at the first change, before it is made.
     (should (equal (cdr (concione-test--receive "(ship (service . \"shop\") (env . \"prod\"))" concione-test--ship))
-                   '("publish shop:1.0?: again with --yes, or try with --dry-run\n" 2)))))
+                   '("shop/build changes the world: again with --yes, or try with --dry-run\n" 2)))))
 
 (ert-deftest concione-a-dry-composition-is-its-prediction ()
   (let ((at `(at . ,concione-test--rev)))
@@ -442,7 +445,8 @@ ARGV are the options of the call, ENV its environment, FILES more files."
 (ert-deftest concione-a-verb-that-fails-ends-the-composition ()
   (should (equal (concione-test--receive "(rebuild (service . \"shop\"))"
                                          (concione-test--object nil "build" '(:autonomy write)
-                                                                '(("version=1.0") . (err (exit 1 "step 1\n" "no disk\n")))))
+                                                                '(("version=1.0") . (err (exit 1 "step 1\n" "no disk\n"))))
+                                                                '("--yes"))
                  '("" "no disk\n" 1))))
 
 (ert-deftest concione-a-composition-decides-on-the-values-and-goes-round ()
@@ -499,7 +503,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
               . (ok ,(concat (prin1-to-string to) "\n"))))))
          (login '(shop/login (to . "registry.example/shop")))
          (publish (lambda (secret) `(shop/publish (image . "shop:1") (to . ,to) (access . ,secret))))
-         (real (concione-test--receive "(publish-there (service . \"shop\"))" world))
+         (real (concione-test--receive "(publish-there (service . \"shop\"))" world '("--yes")))
          (dry (concione-test--receive "(publish-there (service . \"shop\"))" world '("--dry-run"))))
     ;; The access is said by its name; its text is nowhere.
     (should (equal real
@@ -657,7 +661,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
   (let ((build (concione-test--object nil "build" '(:autonomy write)
                                       '(("version=1") . (ok ""))
                                       '(("version=1" "--predict") . (ok "")))))
-    (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build)
+    (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build '("--yes"))
                    '("" "shop/build: did not give one value\n" 1)))
     (should (equal (nth 2 (concione-test--receive "(shop/build (version . \"1\"))" build '("--dry-run")))
                    1))))

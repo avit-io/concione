@@ -62,7 +62,8 @@
   (concat "usage: concione [--dry-run] [--yes] < MESSAGES\n"
           "       concione [--dry-run] [--yes] '(OBJECT/VERB (WORD . \"VALUE\")...)'\n"
           "       concione [--dry-run] [--yes] '(COMPOSITION (WORD . \"VALUE\")...)'\n"
-          "the message (catalog) lists what there is, and (verbs OBJECT) the verbs of OBJECT")
+          "the message (catalog) lists what there is, and (verbs OBJECT) the verbs of OBJECT\n"
+          "without --yes nothing changes the world: a call that would is stopped before it does")
   "What is said to a call that is wrong.")
 
 (defun concione--pair-p (pair)
@@ -254,6 +255,12 @@ on its standard output, and its story, which is seen as it comes, on its error."
                      (setcar predicted (cons object (car predicted)))
                      (concione--answered message rev 'predicted interface out k))
                    direct))))
+          ;; Without --yes nothing changes the world: a call of only readings answers, and the
+          ;; first change stops it before it is made.
+          ((not (plist-get context :yes))
+           (concione-fail (format "%s changes the world: again with --yes, or try with --dry-run"
+                                  name)
+                          2))
           (t (list (sinopia-effect-run
                     (funcall call)
                     (concione--answer
@@ -537,7 +544,13 @@ See `concione-receive'."
      ;; or a word that is not there is said when its turn comes.
      (pcase (seq-find (lambda (message) (eq (car (concione--addressee context message)) 'err))
                       messages)
-       ('nil (seq-mapcat (lambda (message) (concione--message-plan context message)) messages))
+       ('nil (let ((plan (seq-mapcat (lambda (message) (concione--message-plan context message))
+                                     messages)))
+               ;; What --yes does not open, Sinopia keeps closed: whatever would change the
+               ;; world, from wherever it comes, is refused before it is made.
+               (if (or (plist-get context :yes) (plist-get context :dry))
+                   plan
+                 (sinopia-effect-reading plan))))
        (wrong (concione--message-plan context wrong))))
     (`(err ,rest)
      (concione-fail (format "the message does not read: %s" (string-trim rest)) 2))))

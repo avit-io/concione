@@ -23,6 +23,7 @@ Ciò che passa fra il gateway e un verbo, come processi:
 | il racconto         | l'errore standard                                                 |
 | il codice           | 0 fatto, 1 fallito, 2 chiamata sbagliata, 3 a secco cieco         |
 | il secco            | =--dry-run= se legge, =--predict= se scrive (capitolo 5)          |
+| il permesso         | senza =--yes= nessun verbo che scrive è chiamato (capitolo 5)     |
 | il commit           | =CONCIONE_REV=, =CONCIONE_COUNT=, =CONCIONE_ROOT= (capitolo 9)    |
 
 * Il vocabolario di un verbo

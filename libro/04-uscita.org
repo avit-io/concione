@@ -50,7 +50,7 @@ e dà un numero.
    '((:name "count" :autonomy read :gives nat)
      (() . 7))))
 
-(concione-world "(shop/build (version . \"1.0\"))" :objects (list shop))
+(concione-world "(shop/build (version . \"1.0\"))" :objects (list shop) :options '("--yes"))
 #+end_src
 
 #+RESULTS:
@@ -61,7 +61,7 @@ Se fallisce, l'uscita resta vuota: ciò che è successo è nel racconto, e il
 codice dice com'è finita.
 
 #+begin_src emacs-lisp
-(concione-world "(shop/build (version . \"2.0\"))" :objects (list shop))
+(concione-world "(shop/build (version . \"2.0\"))" :objects (list shop) :options '("--yes"))
 #+end_src
 
 #+RESULTS:
