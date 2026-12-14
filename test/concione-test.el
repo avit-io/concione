@@ -718,6 +718,17 @@ the names, and only those are described."
                           asked))
     (should (equal (nth 2 (concione-test--receive "(verbs moon (at . \"main\"))" world)) 2))))
 
+(ert-deftest concione-help-says-how-with-the-catalog ()
+  "--help answers on the standard output, with 0, and its examples are the catalog's."
+  (pcase-let ((`(,out ,err ,code) (concione-test--receive nil nil '("--help"))))
+    (should (equal (list err code) '("" 0)))
+    (should (string-search "concione '(verbs shop (at . \"main\"))'" out))
+    (should (string-search "concione '(shop-test-registry (image . \"TEXT\"))'" out)))
+  ;; A wrong call is told the same, on its error, with 2; with no catalog, names in capitals.
+  (should (string-search "(OBJECT/VERB (at . \"main\")"
+                         (nth 1 (sinopia-effect-denote
+                                 (concione-receive nil (sinopia-script-input :argv '("--moon"))))))))
+
 (ert-deftest concione-no-branch-is-taken-for-granted ()
   "A message to an object, a list of verbs and a send all say their at: a wrong call, else."
   (should (equal (concione-test--receive "(shop/version (env . \"staging\"))" nil)
