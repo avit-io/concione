@@ -227,7 +227,11 @@ It prints the pairs it is given."
 
 (defun greet (name &optional greeting)
   \"Greet NAME, with GREETING or hello.\"
-  (plan (done (concat (or greeting \"hello\") \" \" name))))"
+  (plan (done (concat (or greeting \"hello\") \" \" name))))
+
+(defun feeder (env)
+  \"The branch that feeds ENV: a value, not a plan.\"
+  (if (equal env \"prod\") \"main\" env))"
   "A file of compositions, with a function that one of them uses.")
 
 (defun concione-test--rev-of (at)
@@ -538,6 +542,10 @@ ARGV are the options of the call, ENV its environment, FILES more files."
   (should (equal (nth 2 (concione-test--receive "(greet (name . \"a\") (name . \"b\"))" nil)) 2))
   (should (string-search "(composition greet (name &optional greeting)"
                          (car (concione-test--receive "(catalog)" nil)))))
+
+(ert-deftest concione-a-composition-that-gives-a-value-is-done ()
+  (should (equal (concione-test--receive "(feeder (env . \"prod\"))" nil)
+                 '("(done \"main\")\n" "" 0))))
 
 (ert-deftest concione-a-composition-with-rest-does-not-read ()
   (should (equal (cdr (seq-take (sinopia-effect-denote

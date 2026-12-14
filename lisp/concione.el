@@ -61,6 +61,7 @@
 (defconst concione-usage
   (concat "usage: concione [--dry-run] [--yes] < MESSAGES\n"
           "       concione [--dry-run] [--yes] '(OBJECT/VERB (WORD . \"VALUE\")...)'\n"
+          "       concione [--dry-run] [--yes] '(COMPOSITION (WORD . \"VALUE\")...)'\n"
           "the message (catalog) lists what there is, and (verbs OBJECT) the verbs of OBJECT")
   "What is said to a call that is wrong.")
 
@@ -477,9 +478,13 @@ is not given is nil."
       ;; wrong call; after it, the verbs answer for themselves.
       (pcase (sinopia-try
               (lambda ()
-                (funcall (apply name (seq-map (lambda (arg) (alist-get arg pairs))
-                                              (append required optional)))
-                         (lambda (value) (list (sinopia-effect-out (concione-line (list 'done value))))))))
+                (let ((plan (apply name (seq-map (lambda (arg) (alist-get arg pairs))
+                                                 (append required optional))))
+                      (give (lambda (value) (list (sinopia-effect-out (concione-line (list 'done value)))))))
+                  ;; A composition that sends nothing gives its value as it is: (branch env).
+                  (if (and (functionp plan) (not (symbolp plan)))
+                      (funcall plan give)
+                    (funcall give plan)))))
         (`(ok ,plan) plan)
         (`(err ,condition) (concione-fail (format "%s: %s" name (error-message-string condition)) 2))))))
 
