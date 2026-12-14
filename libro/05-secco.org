@@ -45,8 +45,8 @@ si fanno. Il passo dice =predicted= invece di =answered=.
 #+end_src
 
 #+RESULTS:
-: ("(step (shop/version (env . \"staging\")) (answered \"1.0\"))
-: (step (shop/build (version . \"1.0\")) (predicted \"shop:1.0\"))
+: ("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+: (step (shop/build (version . \"1.0\")) (at \"0000000000000000000000000000000000000000\") (predicted \"shop:1.0\"))
 : (done \"shop:1.0\")
 : " "" 0)
 
@@ -63,8 +63,8 @@ codice 3.
 #+end_src
 
 #+RESULTS:
-: ("(step (shop/build (version . \"1.0\")) (predicted \"shop:1.0\"))
-: (step (shop/version (env . \"staging\")) (unpredictable))
+: ("(step (shop/build (version . \"1.0\")) (at \"0000000000000000000000000000000000000000\") (predicted \"shop:1.0\"))
+: (step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (unpredictable))
 : " "" 3)
 
 Il 3 non è un errore, ed è diverso da 0: un giro a secco finito a metà non
@@ -81,7 +81,7 @@ ha la stessa forma.
 #+end_src
 
 #+RESULTS:
-: ("(step (shop/version (env . \"staging\")) (answered \"1.0\"))
-: (step (shop/build (version . \"1.0\")) (answered \"shop:1.0\"))
+: ("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+: (step (shop/build (version . \"1.0\")) (at \"0000000000000000000000000000000000000000\") (answered \"shop:1.0\"))
 : (done \"shop:1.0\")
 : " "" 0)

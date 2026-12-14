@@ -18,7 +18,7 @@
 ;;
 ;; What comes out is as for a verb.  The standard output is values only, a line of Lisp each,
 ;; to be read back: a step for each message, and last the value of the composition.
-;;   (step (shop/version (env . "staging")) (answered "1.0.7-staging.abcdef"))
+;;   (step (shop/version (env . "staging")) (at "0123…") (answered "1.0.7-staging.abcdef"))
 ;;   (done "registry/shop:1.0")
 ;; The standard error is the story, for who watches: what the verbs tell as they go, and why a
 ;; call failed.  The code says how it ended: 0 done, 1 failed, 2 the message of the caller is
@@ -94,7 +94,7 @@ wrong and the message is the caller's own (DIRECT), else with 1."
     (pcase-exhaustive result
       (`(ok ,text) (funcall k text))
       (`(err (exit ,code . ,_)) (list (sinopia-effect-exit (if (and direct (eql code 2)) 2 1))))
-      (`(err ,reason) (concione-fail (format "[ERROR] nix: %s" (concione-why reason)))))))
+      (`(err ,reason) (concione-fail (format "nix: %s" (concione-why reason)))))))
 
 (defun concione--go-on (after k value)
   "The plan of K of VALUE, the steps that follow AFTER.
@@ -103,12 +103,13 @@ first message: an error in it ends the call with 1, and says after what."
   (pcase (sinopia-try (lambda () (funcall k value)))
     (`(ok ,plan) plan)
     (`(err ,condition)
-     (concione-fail (format "[ERROR] after %s: %s" after (error-message-string condition))))))
+     (concione-fail (format "after %s: %s" after (error-message-string condition))))))
 
-(defun concione--then (message how value k)
+(defun concione--then (message how value k &optional rev)
   "The plan that says the step of MESSAGE, and then K of VALUE.
-HOW is answered or predicted."
-  (cons (sinopia-effect-out (concione-line (list 'step message (list how value))))
+HOW is answered or predicted; REV, if there is one, the commit of the object
+that answered."
+  (cons (sinopia-effect-out (concione-line `(step ,message ,@(and rev `((at ,rev))) (,how ,value))))
         (concione--go-on (car message) k value)))
 
 (defun concione--value (text)
@@ -118,8 +119,9 @@ HOW is answered or predicted."
      (sinopia-ok value))
     (_ (sinopia-err 'not-one-value))))
 
-(defun concione--answered (message how interface text k)
-  "The plan that says the step of MESSAGE, HOW answered or predicted, then K.
+(defun concione--answered (message rev how interface text k)
+  "The plan that says the step of MESSAGE to the object at REV, then K.
+HOW is answered or predicted.
 TEXT is what the verb printed: one value, of the type INTERFACE gives, or of
 any if it gives none; with :secret t a string, which K has as a secret.  A
 verb that has not given that has not answered, and the call ends with 1."
@@ -134,9 +136,9 @@ verb that has not given that has not answered, and the call ends with 1."
                      (concione-type-value gives (plist-get interface :types) value))
                     (t (sinopia-ok value))))
              (wrong wrong))
-      (`(ok ,value) (concione--then message how value k))
+      (`(ok ,value) (concione--then message how value k rev))
       ;; What it printed is not said: it may be a secret.
-      (_ (concione-fail (format "[ERROR] %s did not give one value%s"
+      (_ (concione-fail (format "%s: did not give one value%s"
                                 name (if (and gives (symbolp gives)) (format " of %s" gives) "")))))))
 
 (defun concione--interface (text)
@@ -187,7 +189,7 @@ the flake.  A whole commit is itself, and nothing is asked."
                   (pcase (sinopia-try (lambda () (alist-get 'rev (alist-get 'locked (json-parse-string
                                                                                      json :object-type 'alist)))))
                     (`(ok ,(and rev (pred stringp))) (funcall k rev))
-                    (_ (concione-fail (format "[ERROR] %s does not say the commit of %s"
+                    (_ (concione-fail (format "%s: does not say the commit of %s"
                                               object (or at "its branch")))))))))))
 
 (defun concione--describe (context url rev verb k)
@@ -208,8 +210,8 @@ asked again."
                       (when described (setcar described (cons (cons key interface) (car described))))
                       (funcall k interface)))))))))
 
-(defun concione--deliver (context object message call interface k)
-  "The plan that hands MESSAGE to the verb of OBJECT; then K.
+(defun concione--deliver (context object message rev call interface k)
+  "The plan that hands MESSAGE to the verb of OBJECT at the commit REV; then K.
 INTERFACE is what the verb says of itself.
 CALL makes the command, of the words to add to those of MESSAGE.  CONTEXT says
 whether it is dry, whether the message is the caller's own, and the objects a
@@ -219,11 +221,11 @@ on its standard output, and its story, which is seen as it comes, on its error."
         (direct (plist-get context :direct))
         (predicted (plist-get context :predicted)))
     (cond ((concione--interface-wrong interface)
-           (concione-fail (format "[ERROR] %s %s" name (concione--interface-wrong interface))))
+           (concione-fail (format "%s: %s" name (concione--interface-wrong interface))))
           ;; Dry, after a prediction has changed the object, what it would answer is not known:
           ;; the dry run ends here, and says so with its code.
           ((and (eq (plist-get interface :autonomy) 'read) (member object (car predicted)))
-           (list (sinopia-effect-out (concione-line (list 'step message '(unpredictable))))
+           (list (sinopia-effect-out (concione-line `(step ,message (at ,rev) (unpredictable))))
                  (sinopia-effect-exit 3)))
           ;; Dry, a verb that reads is asked dry too: it does its readings as ever, and if it
           ;; is not what it says, it says what it would change instead of changing it.
@@ -231,7 +233,7 @@ on its standard output, and its story, which is seen as it comes, on its error."
            (list (sinopia-effect-ask
                   (apply call (and (plist-get context :dry) '("--dry-run")))
                   (concione--answer
-                   (lambda (out) (concione--answered message 'answered interface out k))
+                   (lambda (out) (concione--answered message rev 'answered interface out k))
                    direct))))
           ((plist-get context :dry)
            (list (sinopia-effect-ask
@@ -239,12 +241,12 @@ on its standard output, and its story, which is seen as it comes, on its error."
                   (concione--answer
                    (lambda (out)
                      (setcar predicted (cons object (car predicted)))
-                     (concione--answered message 'predicted interface out k))
+                     (concione--answered message rev 'predicted interface out k))
                    direct))))
           (t (list (sinopia-effect-run
                     (funcall call)
                     (concione--answer
-                     (lambda (out) (concione--answered message 'answered interface out k))
+                     (lambda (out) (concione--answered message rev 'answered interface out k))
                      direct)))))))
 
 (defun concione-send (context object verb pairs)
@@ -255,12 +257,12 @@ symbols to strings or secrets.  The verb is first asked to describe itself."
         (verb (format "%s" verb)))
     (lambda (k)
       (pcase (cdr (assoc object (plist-get context :objects)))
-        ('nil (concione-fail (format "no object %s in the catalog" object) 2))
+        ('nil (concione-fail (format "%s: not in the catalog" object) 2))
         ((guard (not (concione--pairs-p pairs)))
-         (concione-fail (format "not a message: %S" (list 'not-pairs pairs)) 2))
+         (concione-fail (format "%s/%s: the words are not (WORD . \"TEXT\"): %S" object verb pairs) 2))
         ;; `at' goes into the address of the flake: a text, never a secret.
         ((guard (let ((at (assq 'at pairs))) (and at (not (stringp (cdr at))))))
-         (concione-fail (format "not a message: %S" (list 'at-not-a-text (assq 'at pairs))) 2))
+         (concione-fail (format "%s/%s: at is not a text: %S" object verb (cdr (assq 'at pairs))) 2))
         (url
          (let* ((at (alist-get 'at pairs))
                 (secret (seq-find #'sinopia-secret-p (seq-map #'cdr pairs)))
@@ -277,7 +279,9 @@ symbols to strings or secrets.  The verb is first asked to describe itself."
                context url rev verb
                (lambda (interface)
                  (concione--deliver context object
-                                    (cons (intern (concat object "/" verb)) pairs)
+                                    ;; The commit is said by the step, not by the words: `at' is of the call.
+                                    (cons (intern (concat object "/" verb)) (assq-delete-all 'at (copy-alist pairs)))
+                                    rev
                                     (lambda (&rest more)
                                       (let ((argv (concione--argv url rev verb (append words more))))
                                         (if secret (sinopia-effect-input secret argv) argv)))
@@ -291,7 +295,7 @@ on BRANCH meanwhile."
         (branch (format "%s" branch)))
     (lambda (k)
       (pcase (cdr (assoc object (plist-get context :objects)))
-        ('nil (concione-fail (format "no object %s in the catalog" object) 2))
+        ('nil (concione-fail (format "%s: not in the catalog" object) 2))
         (url (concione--commit object url branch
                                (lambda (rev) (concione--then (list 'pin object branch) 'answered rev k))))))))
 
@@ -319,7 +323,7 @@ commit at which the branch of the flake is now; one whose description this
 gateway does not speak to is (verb OBJECT/VERB (wrong WHY))."
   (let ((object (format "%s" object)))
     (pcase (cdr (assoc object (plist-get context :objects)))
-      ('nil (concione-fail (format "no object %s in the catalog" object) 2))
+      ('nil (concione-fail (format "%s: not in the catalog" object) 2))
       (url
        (concione--commit
         object url nil
@@ -342,7 +346,7 @@ gateway does not speak to is (verb OBJECT/VERB (wrong WHY))."
                                                                 ('nil interface)
                                                                 (why (list 'wrong why))))))
                                         (each (cdr names))))))))
-                          (_ (concione-fail (format "[ERROR] %s does not say its apps" object))))))))))))))
+                          (_ (concione-fail (format "%s: does not say its apps" object))))))))))))))
 
 (defun concione-confirm (context text)
   "The steps that go on only if the call of CONTEXT confirms TEXT, with --yes.
@@ -506,7 +510,8 @@ with the head of the message."
     (`(composition ,composition ,pairs) (concione--compose composition pairs))
     (`(object ,object ,verb ,pairs)
      (funcall (concione-send (append '(:direct t) context) object verb pairs) #'ignore))
-    (`(err ,reason) (concione-fail (format "not a message: %S" reason) 2))))
+    (`(err (unknown ,head)) (concione-fail (format "%s: not in the catalog" head) 2))
+    (`(err (not-a-message ,message)) (concione-fail (format "%S: not a message" message) 2))))
 
 (defun concione--sequence (context text)
   "The plan of the messages of TEXT, one after the other.

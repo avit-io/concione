@@ -87,7 +87,7 @@ chiama: codice 1. Una parola scritta senza tipo, per esempio:
 #+end_src
 
 #+RESULTS:
-: ("" "[ERROR] v: (env \"l'ambiente\") is not a word: (NAME TYPE :doc TEXT), and :secret t if it is
+: ("" "v: (env \"l'ambiente\") is not a word: (NAME TYPE :doc TEXT), and :secret t if it is
 : " 1)
 
 * Un verbo che scrive
@@ -127,7 +127,7 @@ chiede a secco (capitolo 5).
 
 #+RESULTS:
 : ("\"registry.example/shop:1.0\"
-: " "would run docker push registry.example/shop\\:1.0
+: " "would run docker push registry.example/shop:1.0
 : " 0)
 
 Un verbo che dice =read= e prova a scrivere non scrive: il suo piano è
@@ -140,7 +140,7 @@ suo.
 #+end_src
 
 #+RESULTS:
-: ("" "refused, this only reads: run docker push registry.example/shop\\:1.0
+: ("" "refused, this only reads: run docker push registry.example/shop:1.0
 : " 1)
 
 * Ciò che non sa

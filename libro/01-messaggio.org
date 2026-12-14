@@ -82,11 +82,19 @@ E il messaggio:
 #+end_src
 
 #+RESULTS:
-: ("(step (shop/version (env . \"staging\")) (answered \"1.0\"))
+: ("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
 : " "" 0)
 
 Ciò che esce è una lista di tre: l'uscita standard, l'errore standard e
 il codice. Il capitolo 4 dice perché proprio così.
+
+Il passo è a sua volta un dato: =(step MESSAGGIO (at COMMIT) (answered
+VALORE))=, cioè il messaggio, il commit a cui l'oggetto ha risposto
+(capitolo 6), e la risposta.
+
+Una nota di lettura, una volta per tutte. Una coppia il cui valore è
+una lista Lisp la stampa senza il punto: =(what . (branch "main"))= si
+scrive =(what branch "main")=. È la stessa coppia, e si rilegge uguale.
 
 * Ciò che non è un messaggio
 
@@ -102,7 +110,7 @@ quattro: niente parte, e il codice è 2.
 #+end_src
 
 #+RESULTS:
-: (("" "not a message: (not-pairs ((env delete-file \"/\")))
-: " 2) ("" "not a message: (unknown moon/version)
-: " 2) ("" "not a message: (not-a-message \"shop\")
+: (("" "shop/version: the words are not (WORD . \"TEXT\"): ((env delete-file \"/\"))
+: " 2) ("" "moon/version: not in the catalog
+: " 2) ("" "\"shop\": not a message
 : " 2))

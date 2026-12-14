@@ -67,8 +67,8 @@ non il testo: per una somma, il costruttore coi suoi campi.
 : ("((env prod) (what branch \"main\"))
 : " "" 0)
 
-Una parola che non è del suo tipo è una chiamata sbagliata, e il verbo non
-parte:
+Una parola che non è del suo tipo è una chiamata sbagliata: il verbo non
+parte, e dice com'è fatto il tipo che voleva.
 
 #+begin_src emacs-lisp
 (seq-take
@@ -82,7 +82,7 @@ parte:
 #+end_src
 
 #+RESULTS:
-: ("" "deploy: env=moon is not environment
+: ("" "deploy: env=moon is not environment: one of (staging) (prod)
 : " 2)
 
 * E indietro

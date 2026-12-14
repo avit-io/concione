@@ -15,8 +15,8 @@ concione --dry-run '(ship (service . "shop") (env . "prod"))'  # una composizion
 
 ```
 (step (pin "shop" "prod") (answered "0123…"))
-(step (shop/version (at . "0123…") (env . "prod")) (answered "1.0"))
-(step (shop/build (at . "0123…") (version . "1.0")) (predicted "shop:1.0"))
+(step (shop/version (env . "prod")) (at "0123…") (answered "1.0"))
+(step (shop/build (version . "1.0")) (at "0123…") (predicted "shop:1.0"))
 (done "registry/shop:1.0")
 ```
 

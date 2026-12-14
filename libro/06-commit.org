@@ -9,8 +9,13 @@ fa del ramo un commit, e poi chiede a quel commit sia che cosa il verbo
 dice di sé (=describe=) sia la chiamata. Ciò che il verbo ha detto di sé è
 ciò che gira.
 
-La coppia =at= non è una parola del verbo ma della chiamata: un commit,
-un ramo o un tag. Senza =at=, il ramo del flake.
+Il passo lo dice: dopo il messaggio, =(at COMMIT)=, il commit a cui
+l'oggetto ha risposto. Sempre, anche quando il messaggio non ne nomina
+uno: è il commit del ramo del flake in quel momento.
+
+Un messaggio può sceglierlo con la coppia =at=: un commit, un ramo o un
+tag. Non è una parola del verbo ma della chiamata, e nel passo non sta
+fra le parole: al suo posto c'è il commit in cui si è risolta.
 
 #+begin_src emacs-lisp
 (defconst shop
@@ -20,16 +25,19 @@ un ramo o un tag. Senza =at=, il ramo del flake.
       :asks ((env string :doc "l'ambiente")))
      (("env=staging") . "1.0"))))
 
-(concione-world (format "(shop/version (at . %S) (env . \"staging\"))" concione-world-rev)
-                :objects (list shop))
+(list (concione-world "(shop/version (env . \"staging\"))" :objects (list shop))
+      (concione-world "(shop/version (at . \"main\") (env . \"staging\"))" :objects (list shop)))
 #+end_src
 
 #+RESULTS:
-: ("(step (shop/version (at . \"0000000000000000000000000000000000000000\") (env . \"staging\")) (answered \"1.0\"))
-: " "" 0)
+: (("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+: " "" 0) ("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+: " "" 0))
 
 Il verbo non vede =at=: lo vede l'indirizzo del flake, che diventa
-=...?rev=COMMIT#version=.
+=...?rev=COMMIT#version=. Così il giro, riletto, dice di ogni risposta a
+che commit è stata data: lo stesso messaggio a quel commit risponde lo
+stesso.
 
 * Fermare il ramo per tutto il giro
 
@@ -52,8 +60,8 @@ commit, lo si ferma una volta con =pin= e si passa =at= a ciascuno.
 
 #+RESULTS:
 : ("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
-: (step (shop/version (at . \"0000000000000000000000000000000000000000\") (env . \"staging\")) (answered \"1.0\"))
-: (step (shop/version (at . \"0000000000000000000000000000000000000000\") (env . \"staging\")) (answered \"1.0\"))
+: (step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+: (step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
 : (done (\"1.0\" \"1.0\"))
 : " "" 0)
 

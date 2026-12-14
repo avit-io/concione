@@ -87,8 +87,8 @@ flake (capitolo 9):
 
 #+RESULTS:
 : ("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
-: (step (shop/version (at . \"0000000000000000000000000000000000000000\") (env . \"staging\")) (answered \"1.0\"))
-: (step (shop/version (at . \"0000000000000000000000000000000000000000\") (env . \"prod\")) (answered \"0.9\"))
+: (step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+: (step (shop/version (env . \"prod\")) (at \"0000000000000000000000000000000000000000\") (answered \"0.9\"))
 : (done (\"1.0\" \"0.9\"))
 : " "" 0)
 
@@ -120,5 +120,7 @@ standard. La composizione li lega come ogni altro valore (capitolo 8).
 |      2 | il messaggio: una parola, un tipo, un oggetto, una conferma      |
 |      3 | il passo =(unpredictable)=: oltre non si vede a secco            |
 
+L'ultima riga del racconto, =CHI: CHE COSA=, dice di chi è il problema
+(capitolo 4).
 L'uscita ha i passi fatti fino a lì: rieseguire lo stesso messaggio
 rifà il giro da capo, e i verbi che leggono rispondono come prima.
