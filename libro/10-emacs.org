@@ -1,0 +1,56 @@
+#+title: In Emacs
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+* Un blocco è un messaggio
+
+Con =ob-concione= un blocco Org di tipo =concione= ha per corpo i suoi
+messaggi, scritti come sulla riga di comando. =C-c C-c= li manda al
+=concione= che trova sul path, quello che un flake ha fatto suo con
+=lib.concione=, e scrive sotto ciò che dà.
+
+#+begin_src concione :eval no
+(shop/version (env . "staging"))
+#+end_src
+
+Sotto il blocco va l'uscita standard, cioè i passi: valori, da rileggere
+come dati. Il racconto e un codice che non è 0 vanno dove Org mette gli
+errori di un comando, nel buffer =*Org-Babel Error Output*=. Col 3, il
+secco che non vede oltre, il risultato resta lo stesso.
+
+Le opzioni della chiamata stanno in =:cmdline=:
+
+#+begin_src concione :eval no :cmdline --dry-run
+(ship (service . "shop") (env . "prod"))
+#+end_src
+
+Niente è valutato in Emacs: il corpo va, così com'è, all'ingresso del
+comando. Il blocco è un messaggio come un altro, e un documento Org fatto
+di blocchi =concione= è un giro che si rilegge e si riesegue.
+
+* Il comando
+
+Il comando è =ob-concione-command=, =concione= se non si dice altro. In
+un documento che parla a un gateway preciso lo si dice in testa:
+
+#+begin_src emacs-lisp :eval no
+(setq-local ob-concione-command "nix run git+file:///infra#concione --")
+#+end_src
+
+* I valori in Lisp
+
+Ciò che un blocco dà è testo di Lisp: un altro blocco, in Emacs Lisp, lo
+legge con =read= e ne fa ciò che vuole. Con =:var= si passa per nome.
+
+#+begin_src emacs-lisp
+(defun last-value (steps)
+  "The value of the last of STEPS, the text a concione block gives."
+  (car (last (car (last (car (read-from-string (concat "(" steps ")"))))))))
+
+(last-value "(step (shop/version (env . \"staging\")) (answered \"1.0\"))\n(done \"v1.0\")\n")
+#+end_src
+
+#+RESULTS:
+: "v1.0"
+
+È la stessa cosa che fa una pipeline con l'uscita di =concione=: l'ultima
+riga, letta, è il valore del giro.

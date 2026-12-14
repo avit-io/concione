@@ -90,6 +90,59 @@ chiama: codice 1. Una parola scritta senza tipo, per esempio:
 : ("" "[ERROR] v: (env \"l'ambiente\") is not a word: (NAME TYPE :doc TEXT), and :secret t if it is
 : " 1)
 
+* Un verbo che scrive
+
+Un verbo che scrive fa i suoi cambiamenti con =sinopia-effect-run=, e ciò
+che legge con =sinopia-effect-ask=: è questa distinzione a rendere
+possibile il secco. Questo pubblica un'immagine, e dà dove l'ha messa.
+
+#+begin_src emacs-lisp
+(defconst publish-verb
+  '(:name "publish" :interface "1.0" :autonomy write
+    :doc "Pubblica l'immagine di una versione."
+    :asks ((version string :doc "la versione"))
+    :gives string))
+
+(defun publish-plan (pairs _input)
+  "Push the image of the version of PAIRS, and give where it is."
+  (let ((image (concat "registry.example/shop:" (alist-get 'version pairs))))
+    (list (sinopia-effect-run
+           (list "docker" "push" image)
+           (lambda (result)
+             (if (eq (car result) 'ok)
+                 (concione-give image)
+               (concione-fail (format "[ERROR] %s not pushed" image))))))))
+#+end_src
+
+#+RESULTS:
+: publish-plan
+
+Con =--predict= il verbo non spinge niente: racconta che cosa farebbe e
+dà ciò che darebbe, come se fosse andato bene. È ciò che il gateway gli
+chiede a secco (capitolo 5).
+
+#+begin_src emacs-lisp
+(try-verb publish-verb #'publish-plan "version=1.0" "--predict")
+#+end_src
+
+#+RESULTS:
+: ("\"registry.example/shop:1.0\"
+: " "would run docker push registry.example/shop\\:1.0
+: " 0)
+
+Un verbo che dice =read= e prova a scrivere non scrive: il suo piano è
+tenuto a leggere (=sinopia-effect-reading=), e il tentativo è un errore
+suo.
+
+#+begin_src emacs-lisp
+(try-verb (plist-put (copy-sequence publish-verb) :autonomy 'read)
+          #'publish-plan "version=1.0")
+#+end_src
+
+#+RESULTS:
+: ("" "refused, this only reads: run docker push registry.example/shop\\:1.0
+: " 1)
+
 * Ciò che non sa
 
 Un verbo non sa quali ambienti ci sono, a che cosa serve la sua risposta,

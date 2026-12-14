@@ -64,6 +64,19 @@ ha un verbo: =version=, che per =staging= dà ="1.0"=.
 : ("(object shop \"git+file:///shop\")
 : " "" 0)
 
+Che cosa sa fare =shop= lo dice lui: =(verbs shop)= chiede al suo flake
+quali app sono verbi, e a ciascuno che cosa dice di sé.
+
+#+begin_src emacs-lisp
+(concione-world "(verbs shop)" :objects (list shop))
+#+end_src
+
+#+RESULTS:
+: ("(verb shop/version (:name \"version\" :autonomy read :gives string :asks ((env string :doc \"l'ambiente\")) :interface \"1.0\"))
+: " "" 0)
+
+E il messaggio:
+
 #+begin_src emacs-lisp
 (concione-world "(shop/version (env . \"staging\"))" :objects (list shop))
 #+end_src

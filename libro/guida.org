@@ -1,0 +1,124 @@
+#+title: La guida
+#+subtitle: Che cosa scrivere, caso per caso
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+I capitoli dicono perché; qui si dice che cosa scrivere. Ogni caso
+rimanda al capitolo che lo spiega.
+
+* Chiedere qualcosa a un repository
+
+Dalla riga di comando, con il =concione= di chi l'ha fatto suo:
+
+#+begin_src sh :eval no
+concione '(catalog)'                          # che cosa c'è
+concione '(verbs shop)'                       # che cosa sa fare shop
+concione '(shop/version (env . "staging"))'   # chiederglielo
+#+end_src
+
+Da Emacs, un blocco =concione= (capitolo 10). Le parole sono coppie, i
+valori di una somma sono Lisp: =(target . (branch "main"))= (capitoli 1
+e 3).
+
+* Offrire un verbo
+
+1. Uno script, =.concione/verbs.el=, che finisce con =concione-verb-main=:
+   per ogni verbo la sua interfaccia e una funzione dalle parole al piano
+   (capitolo 2).
+2. Nel flake, =apps = concione.lib.verbs pkgs { inherit self; script =
+   ./.concione/verbs.el; names = [ ... ]; }= (capitolo 9).
+3. Ogni parola ha un tipo e un testo: =(env string :doc "l'ambiente")=.
+4. Il valore si dà con =concione-give=, uno solo; il racconto con
+   =sinopia-effect-say= o lo stderr dei comandi (capitolo 4).
+
+Si prova senza nix, chiamando il piano:
+
+#+begin_src emacs-lisp
+(seq-take
+ (sinopia-effect-denote
+  (concione-verb-plan
+   '(:name "hello" :interface "1.0" :autonomy read
+     :asks ((name string :doc "a chi")) :gives string)
+   (lambda (pairs _input) (concione-give (concat "ciao " (alist-get 'name pairs))))
+   (sinopia-script-input :argv '("name=shop"))))
+ 3)
+#+end_src
+
+#+RESULTS:
+: ("\"ciao shop\"
+: " "" 0)
+
+* Un verbo che cambia qualcosa
+
+=:autonomy write=, e ogni cambiamento con =sinopia-effect-run=; ciò che
+legge con =sinopia-effect-ask=. Si prova con =--predict=: deve raccontare
+=would ...= e dare lo stesso valore che darebbe davvero (capitoli 2 e 5).
+Un verbo che legge soltanto dice =read=, e allora non può scrivere.
+
+* Una parola di un tipo proprio
+
+I tipi si dichiarano come dati e si passano a =concione-verb-main=: una
+somma, =(environment (staging) (prod))=, o una stringa con una forma, in
+=rx= (capitolo 3). La funzione riceve il valore, non il testo.
+
+* Legare due verbi
+
+Una composizione nel file delle composizioni di chi usa il motore
+(capitolo 7). Si prova con =concione-world=, prima di metterla in un
+flake (capitolo 9):
+
+#+begin_src emacs-lisp
+(concione-world
+ "(both (service . \"shop\"))"
+ :objects (list (concione-world-object
+                 "shop"
+                 '((:name "version" :autonomy read :gives string
+                    :asks ((env string :doc "l'ambiente")))
+                   (("env=staging") . "1.0")
+                   (("env=prod") . "0.9"))))
+ :compositions
+ "(defun both (service)
+    \"The versions of staging and prod.\"
+    (plan
+      (use at      (pin service \"main\"))
+      (use staging (send service 'version :at at :env \"staging\"))
+      (use prod    (send service 'version :at at :env \"prod\"))
+      (done (list staging prod))))")
+#+end_src
+
+#+RESULTS:
+: ("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
+: (step (shop/version (at . \"0000000000000000000000000000000000000000\") (env . \"staging\")) (answered \"1.0\"))
+: (step (shop/version (at . \"0000000000000000000000000000000000000000\") (env . \"prod\")) (answered \"0.9\"))
+: (done (\"1.0\" \"0.9\"))
+: " "" 0)
+
+Più verbi dello stesso oggetto vedono lo stesso commit solo se lo si
+ferma con =pin= (capitolo 6).
+
+* In una pipeline
+
+#+begin_src sh :eval no
+concione --dry-run '(ship (service . "shop") (env . "prod"))' &&
+concione --yes     '(ship (service . "shop") (env . "prod"))' | tail -1
+#+end_src
+
+Il secco passa solo se ha visto tutto: 3 vuol dire che si è fermato a
+metà, e il giro vero non parte. =--yes= risponde alle conferme. L'ultima
+riga è =(done VALORE)= (capitoli 4 e 5).
+
+* Un accesso
+
+Un verbo =login=, che dà un segreto (=:gives string :secret t=), e i verbi
+che lo usano con una parola =:secret t=, che arriva sull'ingresso
+standard. La composizione li lega come ogni altro valore (capitolo 8).
+
+* Quando qualcosa va storto
+
+| codice | dove guardare                                                    |
+|--------+------------------------------------------------------------------|
+|      1 | il racconto: che cosa ha detto il verbo, o il gateway, fallendo  |
+|      2 | il messaggio: una parola, un tipo, un oggetto, una conferma      |
+|      3 | il passo =(unpredictable)=: oltre non si vede a secco            |
+
+L'uscita ha i passi fatti fino a lì: rieseguire lo stesso messaggio
+rifà il giro da capo, e i verbi che leggono rispondono come prima.
