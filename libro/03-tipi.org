@@ -52,15 +52,12 @@ Un verbo dice il tipo di ogni parola, e la sua funzione riceve il valore,
 non il testo: per una somma, il costruttore coi suoi campi.
 
 #+begin_src emacs-lisp
-(seq-take
- (sinopia-effect-denote
-  (concione-verb-plan
-   '(:name "deploy" :interface "1.0" :autonomy read
-     :asks ((env environment :doc "dove") (what target :doc "che cosa")))
-   (lambda (pairs _input) (concione-give pairs))
-   (sinopia-script-input :argv '("env=prod" "what=(branch \"main\")"))
-   shop-types))
- 3)
+(concione-verb-try
+ '(:name "deploy" :interface "1.0" :autonomy read
+   :asks ((env environment :doc "dove") (what target :doc "che cosa")))
+ (lambda (pairs _input) (concione-give pairs))
+ '("env=prod" "what=(branch \"main\")")
+ nil nil shop-types)
 #+end_src
 
 #+RESULTS:
@@ -71,14 +68,11 @@ Una parola che non è del suo tipo è una chiamata sbagliata: il verbo non
 parte, e dice com'è fatto il tipo che voleva.
 
 #+begin_src emacs-lisp
-(seq-take
- (sinopia-effect-denote
-  (concione-verb-plan
-   '(:name "deploy" :interface "1.0" :autonomy read :asks ((env environment :doc "dove")))
-   (lambda (pairs _input) (concione-give pairs))
-   (sinopia-script-input :argv '("env=moon"))
-   shop-types))
- 3)
+(concione-verb-try
+ '(:name "deploy" :interface "1.0" :autonomy read :asks ((env environment :doc "dove")))
+ (lambda (pairs _input) (concione-give pairs))
+ '("env=moon")
+ nil nil shop-types)
 #+end_src
 
 #+RESULTS:

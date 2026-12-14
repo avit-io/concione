@@ -36,6 +36,7 @@
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
 (require 'sinopia-sum)
@@ -70,22 +71,113 @@ A secret is given as its text, which who calls takes again as a secret."
   "The plan that says TEXT on stderr and exits with CODE, or with 1."
   (list (sinopia-effect-say (concat text "\n")) (sinopia-effect-exit (or code 1))))
 
-(defun concione-ask (argv k)
-  "The plan that asks ARGV and goes on with K of what it answers, trimmed.
-If it does not answer it says which command and why, and exits with 1.  A
-command fed with a secret is said by its words only."
-  (list (sinopia-effect-ask
-         argv (lambda (answer)
+;;;; The vocabulary of a verb
+;;
+;; What a script of verbs writes, and all it writes: these functions, `concione-verb-main',
+;; and Emacs Lisp.  A plan is a list of steps: two plans are one with `append', a step and a
+;; plan with `cons'.  Sinopia is below, and it is not named: a script that names it is held
+;; to it (`concione-verb-check').
+;;
+;; A command answers K with its standard output, trimmed; its standard error is the story,
+;; seen as it comes.  If it fails, ON-FAILURE has (CODE OUT ERR), CODE nil if it did not start
+;; and then ERR why; without ON-FAILURE the verb says which command failed and why, and exits
+;; with 1.
+
+(defun concione-verb--argv-shown (argv)
+  "ARGV, as it is said when it fails: its first words, not its secret."
+  (sinopia-codec-show sinopia-argv (seq-take (pcase argv (`(input ,_ ,words) words) (_ argv)) 4)))
+
+(defun concione-verb--answer (argv k on-failure)
+  "What the answer to ARGV becomes: K of the text, ON-FAILURE, or a failure."
+  (lambda (answer)
+    (pcase answer
+      (`(ok ,text) (funcall k (string-trim text)))
+      ((and `(err ,reason) (guard on-failure))
+       (pcase reason
+         (`(exit ,code ,out ,err . ,_) (funcall on-failure code out err))
+         (_ (funcall on-failure nil "" (concione-why reason)))))
+      (`(err ,reason)
+       (concione-fail (format "%s: %s" (concione-verb--argv-shown argv) (concione-why reason)))))))
+
+(defun concione-say (text)
+  "The plan that tells TEXT, a line of the story, on the standard error."
+  (list (sinopia-effect-say (if (string-suffix-p "\n" text) text (concat text "\n")))))
+
+(defun concione-ask (argv k &optional on-failure)
+  "The plan that asks ARGV, a command that only reads, then K of its answer.
+See the vocabulary above for K and ON-FAILURE."
+  (list (sinopia-effect-ask argv (concione-verb--answer argv k on-failure))))
+
+(defun concione-run (argv k &optional on-failure)
+  "The plan that runs ARGV, a command that changes the world, then K.
+Dry it is said and not run; predicted, K has the empty answer."
+  (list (sinopia-effect-run argv (concione-verb--answer argv k on-failure))))
+
+(defun concione-live (argv k &optional on-failure)
+  "As `concione-run', and what ARGV prints is the story too, as it comes."
+  (list (sinopia-effect-live argv (concione-verb--answer argv k on-failure))))
+
+(defun concione-read (path k &optional on-failure)
+  "The plan that reads the file PATH and goes on with K of its text, whole.
+If it cannot, ON-FAILURE has (nil \"\" WHY); without it the verb fails."
+  (list (sinopia-effect-read
+         path (lambda (answer)
                 (pcase answer
-                  (`(ok ,text) (funcall k (string-trim text)))
+                  (`(ok ,text) (funcall k text))
                   (`(err ,reason)
-                   (concione-fail (format "%s: %s"
-                                          (sinopia-codec-show sinopia-argv
-                                                              (seq-take (pcase argv
-                                                                          (`(input ,_ ,words) words)
-                                                                          (_ argv))
-                                                                        4))
-                                          (concione-why reason)))))))))
+                   (if on-failure
+                       (funcall on-failure nil "" (format "%S" reason))
+                     (concione-fail (format "%s: cannot be read: %S" path reason)))))))))
+
+(defun concione-write (path text)
+  "The plan that writes TEXT in the file PATH.  Dry it is said and not written."
+  (list (sinopia-effect-write path text)))
+
+(defun concione-input (secret argv)
+  "The command ARGV with SECRET on its standard input, for `concione-ask'."
+  (sinopia-effect-input secret argv))
+
+(defun concione-env (name input)
+  "The value of the environment variable NAME in INPUT, nil if missing or empty.
+INPUT is the second argument of the function of a verb."
+  (concione-get name (sinopia-script-input-env input)))
+
+(defconst concione-verb-vocabulary
+  '((concione-verb-main 1 . 2) (concione-give 1 . 1) (concione-fail 1 . 2) (concione-say 1 . 1)
+    (concione-ask 2 . 3) (concione-run 2 . 3) (concione-live 2 . 3) (concione-read 2 . 3)
+    (concione-write 2 . 2) (concione-input 2 . 2) (concione-env 2 . 2) (concione-get 2 . 2)
+    (concione-why 1 . 1) (concione-verb-try 3 . 6) (concione-verb-load 1 . 1))
+  "The functions a script of verbs may call, with their arity: interface 1.0.
+They do not change within 1.x: a test holds them.")
+
+(defun concione-verb-check (file)
+  "The symbols of Sinopia that the script of verbs FILE names, or nil.
+A script keeps to `concione-verb-vocabulary' and Emacs Lisp, so that what is
+below it may change."
+  (with-temp-buffer
+    (insert-file-contents file)
+    (let ((found nil))
+      (condition-case nil
+          (while t
+            (named-let walk ((form (read (current-buffer))))
+              (cond ((and (symbolp form) (string-prefix-p "sinopia-" (symbol-name form)))
+                     (cl-pushnew form found))
+                    ((consp form) (walk (car form)) (walk (cdr form)))
+                    ((vectorp form) (seq-do (lambda (element) (walk element)) form)))))
+        (end-of-file nil))
+      (nreverse found))))
+
+(defun concione-verb-check-batch ()
+  "Check the scripts of verbs on the command line: exit 1 if one names Sinopia.
+emacs --batch -l concione-verb -f concione-verb-check-batch FILE..."
+  (let ((wrong (seq-keep (lambda (file)
+                           (let ((names (concione-verb-check file)))
+                             (and names (format "%s: names %s" file (mapconcat #'symbol-name names " ")))))
+                         command-line-args-left)))
+    (setq command-line-args-left nil)
+    (princ (if wrong (mapconcat #'identity wrong "\n") "the verbs keep to the vocabulary"))
+    (terpri)
+    (kill-emacs (if wrong 1 0))))
 
 (defun concione-verb-word-type (word)
   "The type of WORD of the :asks of a verb."
@@ -238,5 +330,20 @@ CONCIONE_VERB is set by the app of the flake, not by who calls it."
        (`(,verb . ,function) (concione-verb-plan verb function input types))
        (_ (concione-fail "CONCIONE_VERB: names no verb that is here" 2))))))
 
+
+(defun concione-verb-try (verb function argv &optional world env types)
+  "What VERB, done by FUNCTION, gives when called with ARGV: (OUT ERR CODE).
+Nothing is run: WORLD answers, (:commands ((ARGV . ANSWER) ...) :files ((PATH
+. TEXT) ...)), each ANSWER (ok TEXT) or (err (exit CODE OUT ERR)).  ENV is the
+environment, an alist of strings; TYPES as for `concione-verb-plan'.  For the
+tests of a script of verbs."
+  (seq-take (sinopia-effect-denote
+             (concione-verb-plan verb function (sinopia-script-input :argv argv :env env) types)
+             world)
+            3))
+
+(defun concione-verb-load (file)
+  "Load the script of verbs FILE for its tests, without running it."
+  (sinopia-script-load file))
 (provide 'concione-verb)
 ;;; concione-verb.el ends here

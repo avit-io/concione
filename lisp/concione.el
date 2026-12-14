@@ -47,6 +47,10 @@
 (require 'sinopia-codec)
 (require 'sinopia-effect)
 (require 'sinopia-steps)
+
+(defalias 'concione-plan 'sinopia-steps
+  "The steps of a library of compositions: what `plan' is in a composition.")
+
 (require 'concione-verb)
 
 (defconst concione-options
@@ -400,7 +404,7 @@ Dry, the confirmation is predicted."
 ;; is; its other forms define what they use, and may `require' what is on the load path.  The
 ;; four are of the file of the compositions alone: a library that speaks to the objects is
 ;; given them, as any function is, (shop-release #\='send service), and makes its steps with
-;; `sinopia-steps', which is `plan'.  One
+;; `concione-plan', which is `plan'.  One
 ;; is called with a message, (ship (service . "shop") (env . "prod")), and its value is said
 ;; last: (done VALUE).  The words after &optional may be left out, and are then nil; &rest has
 ;; no names, so a composition cannot have it.
