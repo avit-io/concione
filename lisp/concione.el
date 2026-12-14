@@ -59,6 +59,7 @@
   '((dry-run flag "do the readings, and say what would change instead of changing it")
     (yes flag "let every step change the world, without asking")
     (confirm flag "ask at the terminal before each step that would change the world")
+    (story flag "show here what commands tell, as it comes, and keep no file of it")
     (help flag "say how concione is called, with examples from its catalog"))
   "The options of a call: they hold for every message.")
 
@@ -75,8 +76,8 @@ and what a wrong call is told."
                       (if (< (length call) 62) (format "%-62s %s\n" call what)
                         (format "%s\n%-62s %s\n" call "" what))))))
     (concat
-     "usage: concione [--dry-run | --yes | --confirm] 'MESSAGE'\n"
-     "       concione [--dry-run | --yes | --confirm] < a file of messages, one or more\n"
+     "usage: concione [--dry-run | --yes | --confirm] [--story] 'MESSAGE'\n"
+     "       concione [--dry-run | --yes | --confirm] [--story] < a file of messages\n"
      "A message is Lisp, read and never run.  A word is (WORD . \"TEXT\").\n"
      (funcall example "(catalog)" "what there is")
      (funcall example (format "(verbs %s (at . \"main\"))" object)
@@ -95,6 +96,23 @@ and what a wrong call is told."
      (mapconcat (pcase-lambda (`(,name ,_ ,doc)) (format "  --%-10s%s" name doc))
                 (seq-remove (lambda (option) (eq (car option) 'help)) concione-options)
                 "\n"))))
+
+(defun concione-story (input)
+  "The file to which what the commands of the call of INPUT tell goes, or nil.
+Nil with --story, or a call that does not parse: then it is on the standard
+error.  Else a new file of the call, under $XDG_CACHE_HOME/concione/calls, or
+~/.cache/concione/calls, named by when the call began; see
+`sinopia-script-main'.  What is seen of the call is its tree."
+  (let* ((env (sinopia-script-input-env input))
+         (home (alist-get "HOME" env nil nil #'equal))
+         (cache (or (alist-get "XDG_CACHE_HOME" env nil nil #'equal)
+                    (and home (expand-file-name ".cache" home)))))
+    (pcase (sinopia-try (lambda () (sinopia-flags-parse concione-options
+                                                        (sinopia-script-input-argv input))))
+      ((and `(ok (,options ,_)) (guard (and cache (not (alist-get 'story options)))))
+       (expand-file-name
+        (format "concione/calls/%s-%d.log" (format-time-string "%Y-%m-%dT%H-%M-%S") (emacs-pid))
+        cache)))))
 
 (defun concione--pair-p (pair)
   "Whether PAIR is (KEY . VALUE).
@@ -135,15 +153,22 @@ where the reading stopped."
 
 ;;;; Objects
 
-(defun concione--answer (k &optional direct)
-  "A continuation for the result of a command: on ok, K of what it printed.
-A command that fails has said why on its standard error, which is the story
-and has been seen: the call ends, with 2 if the command says the message is
-wrong and the message is the caller's own (DIRECT), else with 1."
+(defun concione--answer (who k &optional direct)
+  "A continuation for the result of a command of WHO: on ok, K of what it printed.
+A command that fails has told why in its story, which may be in a file: the
+call says it, as WHO: exit CODE: the last line the command said on its error,
+and ends, with 2 if the command says the message is wrong and the message is
+the caller's own (DIRECT), else with 1."
   (lambda (result)
     (pcase-exhaustive result
       (`(ok ,text) (funcall k text))
-      (`(err (exit ,code . ,_)) (list (sinopia-effect-exit (if (and direct (eql code 2)) 2 1))))
+      (`(err (exit ,code ,_ ,error))
+       (list (sinopia-effect-say
+              (format "%s: exit %s%s\n" who code
+                      (pcase (last (split-string error "\n" t "[ \t]+"))
+                        (`(,line) (concat ": " line))
+                        (_ ""))))
+             (sinopia-effect-exit (if (and direct (eql code 2)) 2 1))))
       (`(err ,reason) (concione-fail (format "nix: %s" (concione-why reason)))))))
 
 (defun concione--go-on (after k value)
@@ -242,7 +267,7 @@ commit is itself, and nothing is asked."
     ;; --refresh: a branch is asked as it is now, not as nix last saw it.
     (list (sinopia-effect-ask
            (concione--quiet `("nix" "flake" "metadata" "--refresh" "--json" ,(concione--at-url url at)))
-           (concione--answer
+           (concione--answer (format "%s at %s" object at)
             (lambda (json)
                   (pcase (sinopia-try (lambda () (alist-get 'rev (alist-get 'locked (json-parse-string
                                                                                      json :object-type 'alist)))))
@@ -261,7 +286,7 @@ asked again."
         (funcall k (cdr known))
       (list (sinopia-effect-ask
              (concione--argv url rev verb '("describe"))
-             (concione--answer
+             (concione--answer verb
               (lambda (text)
                     (let ((interface (concione--interface text)))
                       ;; ponytail: filled as the plan is done, as :predicted.
@@ -274,7 +299,7 @@ INTERFACE is what the verb says of itself.
 CALL makes the command, of the words to add to those of MESSAGE.  CONTEXT says
 whether it is dry, whether the message is the caller's own, and the objects a
 prediction has changed.  Every verb is asked, never run live: what it gives is
-on its standard output, and its story, which is seen as it comes, on its error."
+on its standard output, and its story is told: see `concione-story'."
   (let ((name (car message))
         (direct (plist-get context :direct))
         (predicted (plist-get context :predicted)))
@@ -291,13 +316,13 @@ on its standard output, and its story, which is seen as it comes, on its error."
           ((eq (plist-get interface :autonomy) 'read)
            (list (sinopia-effect-ask
                   (apply call (and (plist-get context :dry) '("--dry-run")))
-                  (concione--answer
+                  (concione--answer name
                    (lambda (out) (concione--answered context message rev 'answered interface out k))
                    direct))))
           ((plist-get context :dry)
            (list (sinopia-effect-ask
                   (funcall call "--predict")
-                  (concione--answer
+                  (concione--answer name
                    (lambda (out)
                      (setcar predicted (cons object (car predicted)))
                      (concione--answered context message rev 'predicted interface out k))
@@ -324,7 +349,7 @@ or try with --dry-run" name)
   "The plan that runs the verb that MESSAGE calls at REV, as CALL makes it; then K."
   (list (sinopia-effect-run
          (funcall call)
-         (concione--answer
+         (concione--answer (car message)
           (lambda (out) (concione--answered context message rev 'answered interface out k))
           direct))))
 
@@ -414,7 +439,7 @@ at which AT is now; one whose description this gateway does not speak to is
           (list (sinopia-effect-ask
                  (concione--quiet `("nix" "eval" "--json" "--impure" ,(concat (concione--at-url url rev) "#apps")
                                     "--apply" ,concione--verbs-of-system))
-                 (concione--answer
+                 (concione--answer object
                   (lambda (json)
                         (pcase (sinopia-try (lambda () (concione--verb-names json)))
                           (`(ok ,names)

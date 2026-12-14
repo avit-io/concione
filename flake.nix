@@ -61,7 +61,8 @@
              (lambda (input)
                (concione-receive '(${pkgs.lib.optionalString (catalog != null) ":catalog \"${catalog}\""}
                                    ${pkgs.lib.optionalString (compositions != null) ":compositions \"${compositions}\""})
-                                 input)))
+                                 input))
+             (function concione-story))
           '';
         };
 

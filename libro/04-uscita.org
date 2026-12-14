@@ -52,13 +52,20 @@ Se la chiamata fallisce, l'albero si ferma lì, e l'ultima riga dice perché.
 * Il racconto
 
 Ciò che i comandi di un verbo stampano mentre lavorano, una compilazione,
-un push, un diff, è racconto: va sull'errore standard, e chi guarda lo
-vede man mano. È la regola di Sinopia (capitolo 5 del suo libro), e vale
-per ogni comando.
+un push, un diff, è racconto. È la regola di Sinopia (capitolo 5 del suo
+libro), e vale per ogni comando: il racconto non è ciò che dice il
+gateway, e non va dove va l'albero.
 
-Oggi il racconto passa tra le righe dell'albero. Che vada altrove, in un
-file, e a video resti l'albero, è di Sinopia: dove va il racconto di uno
-script lo decide chi lo fa partire.
+concione lo tiene in un file della chiamata, sotto
+=~/.cache/concione/calls/= (o =$XDG_CACHE_HOME/concione/calls/=), e a video
+resta l'albero; se qualcosa è stato raccontato, l'ultima riga ne dà il
+percorso. Con =--story= il racconto resta qui, sull'errore standard, man
+mano che arriva, e nessun file è scritto: per chi vuole seguirlo, e per una
+pipeline, che conserva il suo errore standard e non la cartella di chi
+chiama.
+
+Quando un comando fallisce, il gateway lo dice: =CHI: exit CODICE:= e
+l'ultima riga che il comando ha detto. Il resto è nel racconto.
 
 Qui un oggetto con due verbi: =build=, che scrive, e =count=, che legge
 e dà un numero.
@@ -82,8 +89,9 @@ e dà un numero.
 : " "shop/build (version . \"1.0\") @0000000 → \"shop:1.0\"
 : " 0)
 
-Se fallisce, l'uscita resta vuota: ciò che è successo è nel racconto, e il
-codice dice com'è finita.
+Se fallisce, l'uscita resta vuota. Nel significato il racconto sta
+nell'errore standard, come su un terminale; dopo, il gateway dice perché,
+e il codice dice com'è finita.
 
 #+begin_src emacs-lisp
 (concione-world "(shop/build (at . \"main\") (version . \"2.0\"))" :objects (list shop) :options '("--yes"))
@@ -92,6 +100,7 @@ codice dice com'è finita.
 #+RESULTS:
 : ("" "step 1/3
 : no space left on device
+: shop/build: exit 1: no space left on device
 : " 1)
 
 * Il valore, col suo tipo

@@ -343,6 +343,17 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                    (list (concione-test--step '(shop/build (version . "1")) '(predicted "shop:1"))
                          (concione-test--seen '(shop/build (version . "1")) '(predicted "shop:1")) 0)))))
 
+(ert-deftest concione-the-story-of-a-call-has-its-file ()
+  "What the commands tell goes to a file of the call; with --story, it is seen here."
+  (let ((story (lambda (argv env) (concione-story (sinopia-script-input :argv argv :env env)))))
+    (should (string-match-p "\\`/cache/concione/calls/[0-9T-]+-[0-9]+\\.log\\'"
+                            (funcall story '("(catalog)") '(("XDG_CACHE_HOME" . "/cache") ("HOME" . "/home/a")))))
+    (should (string-prefix-p "/home/a/.cache/concione/calls/" (funcall story '("(catalog)") '(("HOME" . "/home/a")))))
+    (should-not (funcall story '("--story" "(catalog)") '(("HOME" . "/home/a"))))
+    ;; With nowhere to keep it, or a call that does not parse, it stays on the error.
+    (should-not (funcall story '("(catalog)") nil))
+    (should-not (funcall story '("--moon") '(("HOME" . "/home/a"))))))
+
 (ert-deftest concione-what-is-seen-is-the-tree-of-the-call ()
   "A composition is a node, closed with its value; a step is a leaf of the node it is in."
   (let* ((shop (concione-world-object
@@ -410,7 +421,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                   "(shop/version (at . \"main\") (moon . \"full\"))"
                   (concione-test--object nil "version" '(:autonomy read)
                                          '(("moon=full") . (err (exit 2 "" "version: unknown-word moon (asks: env)\n")))))
-                 '("" "version: unknown-word moon (asks: env)\n" 2))))
+                 '("" "version: unknown-word moon (asks: env)\nshop/version: exit 2: version: unknown-word moon (asks: env)\n" 2))))
 
 (ert-deftest concione-a-wrong-message-is-2-and-nothing-is-evaluated ()
   (should (equal (nth 2 (concione-test--receive "(shop/version" nil)) 2))
@@ -436,7 +447,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
     (should (equal (concione-test--receive nil world nil nil
                                            `((,sinopia-effect-stdin
                                               . "(shop/version (at . \"main\") (env . \"moon\"))\n(shop/version (at . \"main\") (env . \"staging\"))\n")))
-                   '("" "no moon\n" 1)))
+                   '("" "no moon\nshop/version: exit 1: no moon\n" 1)))
     ;; Nothing is done if a message does not read.
     (should (equal (concione-test--receive nil world nil nil
                                            `((,sinopia-effect-stdin . "(shop/version (at . \"main\") (env . \"staging\"))\n(shop/version")))
@@ -524,7 +535,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                                          (concione-test--object nil "build" '(:autonomy write)
                                                                 '(("version=1.0") . (err (exit 1 "step 1\n" "no disk\n"))))
                                                                 '("--yes")))
-                 '("" "no disk\n" 1))))
+                 '("" "shop/build: exit 1: no disk\n" 1))))
 
 (ert-deftest concione-a-composition-decides-on-the-values-and-goes-round ()
   (let ((world (cons '(("sleep" "30") . (ok ""))
