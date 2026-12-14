@@ -50,6 +50,11 @@ apps.x86_64-linux = concione.lib.verbs pkgs {
 };
 #+end_src
 
+Un'app fatta così porta =meta.concione = true=: è da lì che il gateway sa
+che è un verbo, quando gli si chiede =(verbs shop)=. Lo chiede solo per il
+sistema su cui gira, e le altre app del flake non le tocca: chiederle
+vorrebbe dire lanciarle.
+
 L'app sa di sé il commit (=CONCIONE_REV=), quanti ne sono venuti prima
 (=CONCIONE_COUNT=) e dove sta il sorgente (=CONCIONE_ROOT=): risponde per
 quel repository, a quel commit, da dovunque la si lanci.
