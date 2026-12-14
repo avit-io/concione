@@ -6,11 +6,13 @@
 ;; A verb is one app of the flake of a repository, and it is run there.  Its interface is a
 ;; value, and it is born 1.0: what it asks and what it gives, each word with its type.
 ;;
-;;   (:name "deploy" :interface "1.0" :autonomy write
-;;    :asks ((env environment) (rev commit) (access token :secret t))
+;;   (:name "deploy" :interface "1.0" :autonomy write :doc "Bring the image to the cluster."
+;;    :asks ((env environment :doc "where") (rev commit :doc "which commit")
+;;           (access token :doc "the access to the cluster" :secret t))
 ;;    :gives image)
 ;;
-;; :autonomy is `read' or `write'.  A word is (NAME TYPE . PROPERTIES); the types are those of
+;; :autonomy is `read' or `write'.  A word is (NAME TYPE :doc TEXT), the text
+;; for who reads it, with :secret t if it is secret; the types are those of
 ;; `concione-type', the base ones or declared by the repository, and :gives is a type too.  The
 ;; verb is called with the words it asks, each as WORD=VALUE.  Its function gets each value of
 ;; its type: a string, a number, or (TAG ...) of a sum.  A word it does not ask, one that is
@@ -31,9 +33,6 @@
 ;; standard input, and the function gets it as a secret (`sinopia-secret').  One a verb, and
 ;; of a type of strings.  A verb whose answer is a secret says :secret t: the string it gives
 ;; is taken by who calls it as a secret.
-;;
-;; A word as it was first written, (NAME DOC) or (NAME DOC secret), is a string: the text is
-;; not read.
 
 ;;; Code:
 
@@ -88,31 +87,36 @@ command fed with a secret is said by its words only."
                                                                         4))
                                           (concione-why reason)))))))))
 
-(defun concione-verb-word (word)
-  "WORD of the :asks of a verb as (NAME TYPE . PROPERTIES).
-A word as it was first written, (NAME DOC) or (NAME DOC secret), is a string."
-  (pcase word
-    (`(,name ,(pred stringp) secret . ,_) (list name 'string :secret t))
-    (`(,name ,(pred stringp) . ,_) (list name 'string))
-    (`(,name) (list name 'string))
-    (_ word)))
-
 (defun concione-verb-word-type (word)
   "The type of WORD of the :asks of a verb."
-  (nth 1 (concione-verb-word word)))
+  (nth 1 word))
 
 (defun concione-verb-word-secret-p (word)
   "Whether WORD of the :asks of a verb is secret."
-  (plist-get (cddr (concione-verb-word word)) :secret))
+  (plist-get (cddr word) :secret))
+
+(defun concione-verb--word-wrong (word)
+  "Why WORD is not one of the :asks of a verb, or nil if it is.
+A word is (NAME TYPE . PROPERTIES): :doc, a text that says it, and :secret."
+  (pcase word
+    ((and `(,(pred symbolp) ,(pred symbolp) . ,properties)
+          (guard (and (plistp properties)
+                      (seq-every-p (lambda (key) (memq key '(:doc :secret)))
+                                   (seq-map #'car (seq-split properties 2)))
+                      (or (null (plist-member properties :doc))
+                          (stringp (plist-get properties :doc))))))
+     nil)
+    (_ (format "%S is not a word: (NAME TYPE :doc TEXT), and :secret t if it is" word))))
 
 (defun concione-verb--wrong (verb types)
   "Why VERB, with the declarations TYPES, is not a verb, or nil if it is.
-The types of its words and of what it gives are known; a secret word is of a
-type of strings."
-  (let ((words (seq-map #'concione-verb-word (plist-get verb :asks)))
+Its words have the form of a word, and types that are known; what it gives, if
+it says, is a type that is known; a secret word is of a type of strings."
+  (let ((words (plist-get verb :asks))
         (gives (plist-get verb :gives)))
-    (or (concione-type-wrong (append (seq-map #'cadr words) (and gives (symbolp gives) (list gives)))
-                             types)
+    (or (seq-some #'concione-verb--word-wrong words)
+        (and gives (not (symbolp gives)) (format ":gives %S is not a type" gives))
+        (concione-type-wrong (append (seq-map #'cadr words) (and gives (list gives))) types)
         (seq-some (lambda (word)
                     (and (plist-get (cddr word) :secret)
                          (not (eq (cadr word) 'string))
