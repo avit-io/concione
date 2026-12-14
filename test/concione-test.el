@@ -539,9 +539,16 @@ ARGV are the options of the call, ENV its environment, FILES more files."
 
 (ert-deftest concione-a-composition-is-called-with-its-words ()
   (should (equal (concione-test--receive "(ship (service . \"shop\"))" nil)
-                 '("" "ship: asks service env\n" 2)))
-  (should (equal (nth 2 (concione-test--receive "(ship (service . \"shop\") (env . \"prod\") (moon . \"x\"))" nil))
-                 2)))
+                 '("" "ship: says no env; asks service env\n" 2)))
+  ;; Each wrong word is named, and the right form said where it can be.
+  (should (equal (concione-test--receive "(ship (service . \"shop\") (env . \"prod\") (moon . \"x\"))" nil)
+                 '("" "ship: asks no moon; asks service env\n" 2)))
+  (should (equal (concione-test--receive "(ship (service \"shop\") (env . \"prod\"))" nil)
+                 '("" "ship: (service \"shop\") is not a pair: write (service . \"shop\")\n" 2)))
+  (should (equal (concione-test--receive "(ship (service . shop) (env . \"prod\"))" nil)
+                 '("" "ship: (service . shop) is not a pair: the value is a text, (service . \"shop\")\n" 2)))
+  (should (equal (concione-test--receive "(ship (service . \"a\") (service . \"b\") (env . \"prod\"))" nil)
+                 '("" "ship: says service twice; asks service env\n" 2))))
 
 (ert-deftest concione-an-error-in-a-translation-is-a-wrong-call ()
   (should (equal (concione-test--receive "(moor (env . \"moon\"))" nil)
@@ -561,7 +568,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
   (should (equal (car (concione-test--receive "(greet (greeting . \"ciao\") (name . \"you\"))" nil))
                  "(done \"ciao you\")\n"))
   (should (equal (concione-test--receive "(greet (greeting . \"ciao\"))" nil)
-                 '("" "greet: asks name [greeting]\n" 2)))
+                 '("" "greet: says no name; asks name [greeting]\n" 2)))
   (should (equal (nth 2 (concione-test--receive "(greet (name . \"a\") (name . \"b\"))" nil)) 2))
   (should (string-search "(composition greet (name &optional greeting)"
                          (car (concione-test--receive "(catalog)" nil)))))
@@ -582,7 +589,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
 (ert-deftest concione-at-is-a-text ()
   "A value is a text or a secret: t is neither, and nothing else is looked at."
   (should (equal (concione-test--receive "(shop/version (at . t) (env . \"staging\"))" nil)
-                 '("" "shop/version: the words are not (WORD . \"TEXT\"): ((at . t) (env . \"staging\"))\n" 2))))
+                 '("" "shop/version: (at . t) is not a pair: the value is a text, (at . \"t\")\n" 2))))
 
 (ert-deftest concione-an-address-with-a-query-keeps-it ()
   (should (equal (concione--at-url "git+ssh://h/shop?dir=svc" "main") "git+ssh://h/shop?dir=svc&ref=main"))

@@ -116,7 +116,7 @@ quattro: niente parte, e il codice è 2.
 #+end_src
 
 #+RESULTS:
-: (("" "shop/version: the words are not (WORD . \"TEXT\"): ((env delete-file \"/\"))
+: (("" "shop/version: (env delete-file \"/\") is not a pair: write (WORD . \"TEXT\")
 : " 2) ("" "moon/version: not in the catalog
 : " 2) ("" "\"shop\": not a message
 : " 2))

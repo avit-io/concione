@@ -81,6 +81,20 @@ KEY is a symbol, VALUE a string or a secret."
   (and (proper-list-p pairs) (seq-every-p #'concione--pair-p pairs)
        (< (seq-count #'sinopia-secret-p (seq-map #'cdr pairs)) 2)))
 
+(defun concione--pairs-wrong (pairs)
+  "What is wrong with PAIRS, said with the right form where it can be: or nil.
+The first wrong pair is said, and how it is written."
+  (cond
+   ((not (proper-list-p pairs)) "the words are not a list of (WORD . \"TEXT\")")
+   ((seq-find (lambda (pair) (not (concione--pair-p pair))) pairs)
+    (pcase (seq-find (lambda (pair) (not (concione--pair-p pair))) pairs)
+      ((and `(,(and word (pred symbolp)) ,value) pair)
+       (format "%S is not a pair: write %S" pair (cons word (format "%s" value))))
+      ((and `(,(and word (pred symbolp)) . ,(and value (pred atom))) pair)
+       (format "%S is not a pair: the value is a text, %S" pair (cons word (format "%s" value))))
+      (pair (format "%S is not a pair: write (WORD . \"TEXT\")" pair))))
+   ((> (seq-count #'sinopia-secret-p (seq-map #'cdr pairs)) 1) "two secrets: one at most")))
+
 (defun concione-messages (text)
   "The messages that TEXT holds, in their order, as a result.
 They are read and never evaluated.  After the last one only blanks and
@@ -295,7 +309,7 @@ symbols to strings or secrets.  The verb is first asked to describe itself."
       (pcase (cdr (assoc object (plist-get context :objects)))
         ('nil (concione-fail (format "%s: not in the catalog" object) 2))
         ((guard (not (concione--pairs-p pairs)))
-         (concione-fail (format "%s/%s: the words are not (WORD . \"TEXT\"): %S" object verb pairs) 2))
+         (concione-fail (format "%s/%s: %s" object verb (concione--pairs-wrong pairs)) 2))
         ;; `at' goes into the address of the flake: a text, never a secret.
         ;; No branch is taken for granted: which commit a verb is asked at is always said.
         ((guard (not (assq 'at pairs)))
@@ -509,15 +523,20 @@ is not given is nil."
   (pcase-let* ((`(,name ,args ,_) composition)
                (`(,required ,optional) (concione--args args))
                (words (seq-map #'car-safe pairs)))
-    (if (not (and (concione--pairs-p pairs)
-                  (seq-every-p (lambda (word) (memq word (append required optional))) words)
-                  (seq-every-p (lambda (word) (memq word words)) required)
-                  (= (length words) (length (seq-uniq words)))))
-        (concione-fail (format "%s: asks %s" name
-                               (string-join (append (seq-map #'symbol-name required)
-                                                    (seq-map (lambda (arg) (format "[%s]" arg)) optional))
-                                            " "))
-                       2)
+    (if-let* ((asks (string-join (append (seq-map #'symbol-name required)
+                                          (seq-map (lambda (arg) (format "[%s]" arg)) optional))
+                                  " "))
+              (wrong
+               (or (concione--pairs-wrong pairs)
+                   (when-let* ((word (seq-find (lambda (word) (not (memq word (append required optional))))
+                                               words)))
+                     (format "asks no %s; asks %s" word asks))
+                   (when-let* ((word (seq-find (lambda (word) (< 1 (seq-count (apply-partially #'eq word) words)))
+                                               words)))
+                     (format "says %s twice; asks %s" word asks))
+                   (when-let* ((word (seq-find (lambda (word) (not (memq word words))) required)))
+                     (format "says no %s; asks %s" word asks)))))
+        (concione-fail (format "%s: %s" name wrong) 2)
       ;; An error before the first message, in a translation of the words of the call, is a
       ;; wrong call; after it, the verbs answer for themselves.
       (pcase (sinopia-try

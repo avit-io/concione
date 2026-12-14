@@ -87,8 +87,10 @@ giro, codice 2.
 * Le parole
 
 Le parole dopo =&optional= si possono omettere, e valgono =nil=. Una
-parola che la composizione non chiede, o una che manca, è un messaggio
-sbagliato.
+parola che la composizione non chiede, una che manca, una detta due volte
+o una coppia scritta male è un messaggio sbagliato. L'errore nomina la
+prima parola sbagliata e, dove può, la forma giusta: =(service "shop")=
+non è una coppia, si scrive =(service . "shop")=.
 
 #+begin_src emacs-lisp
 (seq-map (lambda (text) (concione-world text :compositions compositions))
@@ -100,7 +102,7 @@ sbagliato.
 #+RESULTS:
 : (("(done \"hello shop\")
 : " "" 0) ("(done \"ciao shop\")
-: " "" 0) ("" "greet: asks name [greeting]
+: " "" 0) ("" "greet: asks no moon; asks name [greeting]
 : " 2))
 
 * Dove stanno
