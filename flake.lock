@@ -34,6 +34,10 @@
     },
     "root": {
       "inputs": {
+        "bottega": [
+          "sinopia",
+          "bottega"
+        ],
         "nixpkgs": [
           "sinopia",
           "nixpkgs"

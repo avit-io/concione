@@ -1,0 +1,65 @@
+#+title: Il segreto
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+* Un dato che non si vede
+
+Un accesso, una password o un token sono dati come gli altri: un verbo
+li dà, una composizione li lega, un altro verbo li riceve. Ma non devono
+comparire da nessuna parte: né fra gli argomenti di un comando, né nel
+giro, né in un log.
+
+Per questo un segreto è un valore di Sinopia (=sinopia-secret=) che,
+comunque lo si stampi, dice solo il suo nome.
+
+#+begin_src emacs-lisp
+(let ((access (sinopia-secret "registry" "TOKEN")))
+  (list (format "%S" access) (sinopia-secret-text access)))
+#+end_src
+
+#+RESULTS:
+: ("(secret registry)" "TOKEN")
+
+* Chi lo dà, chi lo riceve
+
+Un verbo che dà un segreto lo dice, =:secret t=: chi lo chiama prende
+ciò che dà come segreto. Un verbo che lo riceve ha una parola
+=:secret t=: il suo valore non va fra gli argomenti, arriva sull'ingresso
+standard. Uno per verbo, e di un tipo di stringhe.
+
+#+begin_src emacs-lisp
+(defconst shop
+  (concione-world-object
+   "shop"
+   '((:name "login" :autonomy read :secret t :gives string
+      :asks ((to string :doc "dove entrare")))
+     (("to=registry.example") . "TOKEN"))
+   '((:name "publish" :autonomy write :gives string
+      :asks ((image string :doc "l'immagine")
+             (access string :doc "l'accesso, come lo dà login" :secret t)))
+     ((input "TOKEN" ("image=shop:1")) . "registry.example/shop:1"))))
+
+(concione-world "(publish-there (service . \"shop\"))"
+                :objects (list shop)
+                :compositions
+                "(defun publish-there (service)
+                   \"Enter the registry, and publish there.\"
+                   (plan
+                     (use access (send service 'login :to \"registry.example\"))
+                     (send service 'publish :image \"shop:1\" :access access)))")
+#+end_src
+
+#+RESULTS:
+: ("(step (shop/login (to . \"registry.example\")) (answered (secret shop/login)))
+: (step (shop/publish (image . \"shop:1\") (access secret shop/login)) (answered \"registry.example/shop:1\"))
+: (done \"registry.example/shop:1\")
+: " "" 0)
+
+Nel giro l'accesso è =(secret shop/login)=: il nome dice da dove viene, e
+basta. Il testo è passato solo per l'ingresso di =publish=.
+
+* Quanto vive
+
+Un segreto vive in memoria, per un giro. Non lo scrive nessuno su disco:
+un verbo che deve darlo a un programma che lo vuole in un file, come
+=docker login= o un kubeconfig, lo mette in una cartella sua e la toglie
+comunque finisca.

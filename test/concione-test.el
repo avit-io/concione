@@ -683,4 +683,24 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                                   3))
                  2)))
 
+;;;; The book
+
+(defconst concione-test--root
+  (file-name-directory (directory-file-name (file-name-directory (or load-file-name buffer-file-name))))
+  "The root of the repository.")
+
+(ert-deftest concione-libro-is-current ()
+  "The answers written in the book (libro/*.org) are what Emacs answers now.
+The examples are evaluated again in a clean Emacs (tools/libro.el); `make libro'
+writes them back after a change."
+  (let* ((out (with-temp-buffer
+                (list (apply #'call-process (expand-file-name invocation-name invocation-directory) nil t nil
+                             `("--batch" "-Q"
+                               ,@(seq-mapcat (lambda (dir) (list "-L" dir)) load-path)
+                               "-l" ,(expand-file-name "tools/libro.el" concione-test--root)
+                               "-f" "concione-libro-check"))
+                      (buffer-string)))))
+    (should (equal out (list 0 (cadr out))))
+    (should (string-match-p "the book is current" (cadr out)))))
+
 ;;; concione-test.el ends here

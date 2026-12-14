@@ -23,6 +23,9 @@ concione --dry-run '(ship (service . "shop") (env . "prod"))'  # una composizion
 Il motore non conosce nessun repository e nessuna procedura: è essenziale, e chi lo usa lo
 estende.
 
+Il libro, [Parlare in piazza](https://avit-io.github.io/concione/), lo racconta un capitolo per
+volta, con esempi che si rieseguono (`libro/`, `make libro`).
+
 | che cosa                | dove                                                            |
 |-------------------------|-----------------------------------------------------------------|
 | il motore               | questo repository: `lisp/concione.el`                           |
@@ -112,4 +115,5 @@ oggetti li riceve, come ogni funzione, e fa i suoi passi con `sinopia-steps`, ch
 
 ## Le prove
 
-`nix flake check`, o `make test` con Sinopia clonato accanto.
+`nix flake check`, o `make test` con Sinopia clonato accanto. Il test `concione-libro-is-current`
+controlla che le risposte scritte nel libro siano ancora quelle; `make libro` le riscrive.

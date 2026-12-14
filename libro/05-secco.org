@@ -1,0 +1,87 @@
+#+title: A secco
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+* Leggere prima di fare
+
+Con =--dry-run= il giro si legge senza cambiare niente. Non è una
+simulazione: ciò che legge, lo legge davvero, perché è da lì che sa che
+cosa cambierebbe. Dipende dall'autonomia di ciascun verbo:
+
+| il verbo  | a secco                                                         |
+|-----------+-----------------------------------------------------------------|
+| =read=    | è chiamato davvero, con =--dry-run=: legge come sempre          |
+| =write=   | è chiamato con =--predict=: dice che cosa farebbe, e dà ciò che darebbe |
+
+Un verbo che scrive, letto come previsione, è un piano di Sinopia
+(=sinopia-effect-predict=): i suoi cambiamenti si danno per fatti e non
+si fanno. Il passo dice =predicted= invece di =answered=.
+
+#+begin_src emacs-lisp
+(defconst shop
+  (concione-world-object
+   "shop"
+   '((:name "version" :autonomy read :gives string
+      :asks ((env string :doc "l'ambiente")))
+     (("env=staging") . "1.0"))
+   '((:name "build" :autonomy write :gives string
+      :asks ((version string :doc "la versione")))
+     (("version=1.0") . "shop:1.0"))))
+
+(defconst compositions
+  "(defun ship (service)
+     \"Build the version of staging.\"
+     (plan
+       (use version (send service 'version :env \"staging\"))
+       (send service 'build :version version)))
+
+   (defun rebuild (service)
+     \"Build, and ask the version again.\"
+     (plan
+       (use _ (send service 'build :version \"1.0\"))
+       (send service 'version :env \"staging\")))")
+
+(concione-world "(ship (service . \"shop\"))" :objects (list shop)
+                :compositions compositions :options '("--dry-run"))
+#+end_src
+
+#+RESULTS:
+: ("(step (shop/version (env . \"staging\")) (answered \"1.0\"))
+: (step (shop/build (version . \"1.0\")) (predicted \"shop:1.0\"))
+: (done \"shop:1.0\")
+: " "" 0)
+
+* Fin dove si vede
+
+Dopo che un verbo /avrebbe/ cambiato un oggetto, ciò che quell'oggetto
+risponderebbe non si sa: la previsione non l'ha cambiato davvero. Il
+giro a secco si ferma lì, lo dice col passo =(unpredictable)= e col
+codice 3.
+
+#+begin_src emacs-lisp
+(concione-world "(rebuild (service . \"shop\"))" :objects (list shop)
+                :compositions compositions :options '("--dry-run"))
+#+end_src
+
+#+RESULTS:
+: ("(step (shop/build (version . \"1.0\")) (predicted \"shop:1.0\"))
+: (step (shop/version (env . \"staging\")) (unpredictable))
+: " "" 3)
+
+Il 3 non è un errore, ed è diverso da 0: un giro a secco finito a metà non
+è un giro a secco riuscito. Una pipeline che fa =concione --dry-run X &&
+concione --yes X= non parte dopo un'anteprima parziale.
+
+* Lo stesso giro, davvero
+
+Senza =--dry-run= lo stesso giro risponde dove prima prevedeva; l'uscita
+ha la stessa forma.
+
+#+begin_src emacs-lisp
+(concione-world "(ship (service . \"shop\"))" :objects (list shop) :compositions compositions)
+#+end_src
+
+#+RESULTS:
+: ("(step (shop/version (env . \"staging\")) (answered \"1.0\"))
+: (step (shop/build (version . \"1.0\")) (answered \"shop:1.0\"))
+: (done \"shop:1.0\")
+: " "" 0)
