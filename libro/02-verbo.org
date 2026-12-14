@@ -33,9 +33,7 @@ versione; =concione-give= è il modo di dare un valore.
 
 (defun try-verb (verb function &rest argv)
   "What VERB, done by FUNCTION, gives when called with ARGV: (OUT ERR CODE)."
-  (seq-take (sinopia-effect-denote
-             (concione-verb-plan verb function (sinopia-script-input :argv argv)))
-            3))
+  (concione-verb-try verb function argv))
 #+end_src
 
 #+RESULTS:
@@ -92,8 +90,8 @@ chiama: codice 1. Una parola scritta senza tipo, per esempio:
 
 * Un verbo che scrive
 
-Un verbo che scrive fa i suoi cambiamenti con =sinopia-effect-run=, e ciò
-che legge con =sinopia-effect-ask=: è questa distinzione a rendere
+Un verbo che scrive fa i suoi cambiamenti con =concione-run=, e ciò che
+legge con =concione-ask=: è questa distinzione a rendere
 possibile il secco. Questo pubblica un'immagine, e dà dove l'ha messa.
 
 #+begin_src emacs-lisp
@@ -106,12 +104,8 @@ possibile il secco. Questo pubblica un'immagine, e dà dove l'ha messa.
 (defun publish-plan (pairs _input)
   "Push the image of the version of PAIRS, and give where it is."
   (let ((image (concat "registry.example/shop:" (alist-get 'version pairs))))
-    (list (sinopia-effect-run
-           (list "docker" "push" image)
-           (lambda (result)
-             (if (eq (car result) 'ok)
-                 (concione-give image)
-               (concione-fail (format "[ERROR] %s not pushed" image))))))))
+    (concione-run (list "docker" "push" image)
+                  (lambda (_pushed) (concione-give image)))))
 #+end_src
 
 #+RESULTS:
@@ -131,8 +125,7 @@ chiede a secco (capitolo 5).
 : " 0)
 
 Un verbo che dice =read= e prova a scrivere non scrive: il suo piano è
-tenuto a leggere (=sinopia-effect-reading=), e il tentativo è un errore
-suo.
+tenuto a leggere, e il tentativo è un errore suo.
 
 #+begin_src emacs-lisp
 (try-verb (plist-put (copy-sequence publish-verb) :autonomy 'read)

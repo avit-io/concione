@@ -237,7 +237,7 @@ It prints the pairs it is given."
 (defun concione-test--library-version (send service)
   "The steps of a library: the version of SERVICE, asked with SEND.
 A library has not the four of the compositions: it is given them."
-  (sinopia-steps
+  (concione-plan
     (use version (funcall send service 'version :env "staging"))
     (done (concat "v" version))))
 
@@ -704,5 +704,48 @@ writes them back after a change."
                       (buffer-string)))))
     (should (equal out (list 0 (cadr out))))
     (should (string-match-p "the book is current" (cadr out)))))
+
+;;;; The vocabulary of a verb
+
+(ert-deftest concione-the-vocabulary-of-a-verb-holds ()
+  "The functions of the interface 1.0 in Lisp are there, with the arity they had."
+  (pcase-dolist (`(,function . ,arity) concione-verb-vocabulary)
+    (should (equal (cons function (func-arity function)) (cons function arity)))))
+
+(ert-deftest concione-a-script-of-verbs-keeps-to-the-vocabulary ()
+  (let ((file (make-temp-file "verbs" nil ".el")))
+    (unwind-protect
+        (progn
+          (with-temp-file file
+            (insert "#!/usr/bin/env giornata\n"
+                    "(defun v (_pairs input) (concione-ask '(\"ls\") (lambda (text) (concione-give text))))\n"
+                    "(concione-verb-main `(((:name \"v\") . v)))\n"))
+          (should-not (concione-verb-check file))
+          (with-temp-file file
+            (insert "(defun v (_pairs input)\n"
+                    "  (list (sinopia-effect-ask '(\"ls\") (lambda (a) (sinopia-effect-say a)))))\n"))
+          (should (equal (concione-verb-check file) '(sinopia-effect-ask sinopia-effect-say))))
+      (delete-file file))))
+
+(ert-deftest concione-verb-try-feeds-a-secret-word ()
+  (should (equal (concione-verb-try
+                  '(:name "v" :interface "1.0" :autonomy read :asks ((access string :doc "" :secret t)))
+                  (lambda (pairs _input) (concione-give (alist-get 'access pairs)))
+                  nil '(:stdin "TOKEN"))
+                 '("\"TOKEN\"\n" "" 0))))
+
+(ert-deftest concione-verb-files-are-those-after-the-verb ()
+  (should (equal (concione-verb-files
+                  '(:name "v" :interface "1.0" :autonomy write)
+                  (lambda (_pairs _input) (append (concione-write "/f" "new") (concione-give "ok")))
+                  nil '(:files (("/f" . "old")) :stdin "S"))
+                 '(("/f" . "new")))))
+
+(ert-deftest concione-a-command-that-fails-is-given-to-the-verb-or-ends-it ()
+  (let ((run (lambda (plan) (seq-take (sinopia-effect-denote plan '(:commands ((("false") . (err (exit 3 "o" "e\n")))))) 3))))
+    (should (equal (funcall run (concione-ask '("false") #'concione-give)) '("" "e\nfalse: it exits with 3\n" 1)))
+    (should (equal (funcall run (concione-ask '("false") #'concione-give
+                                              (lambda (code out _err) (concione-give (list code out)))))
+                   '("(3 \"o\")\n" "e\n" 0)))))
 
 ;;; concione-test.el ends here

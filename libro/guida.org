@@ -28,19 +28,17 @@ e 3).
    ./.concione/verbs.el; names = [ ... ]; }= (capitolo 9).
 3. Ogni parola ha un tipo e un testo: =(env string :doc "l'ambiente")=.
 4. Il valore si dà con =concione-give=, uno solo; il racconto con
-   =sinopia-effect-say= o lo stderr dei comandi (capitolo 4).
+   =concione-say= o lo stderr dei comandi (capitolo 4). Il resto è il
+   vocabolario del capitolo 11, e Emacs Lisp: niente altro.
 
-Si prova senza nix, chiamando il piano:
+Si prova senza nix, con =concione-verb-try=:
 
 #+begin_src emacs-lisp
-(seq-take
- (sinopia-effect-denote
-  (concione-verb-plan
-   '(:name "hello" :interface "1.0" :autonomy read
-     :asks ((name string :doc "a chi")) :gives string)
-   (lambda (pairs _input) (concione-give (concat "ciao " (alist-get 'name pairs))))
-   (sinopia-script-input :argv '("name=shop"))))
- 3)
+(concione-verb-try
+ '(:name "hello" :interface "1.0" :autonomy read
+   :asks ((name string :doc "a chi")) :gives string)
+ (lambda (pairs _input) (concione-give (concat "ciao " (alist-get 'name pairs))))
+ '("name=shop"))
 #+end_src
 
 #+RESULTS:
@@ -49,8 +47,8 @@ Si prova senza nix, chiamando il piano:
 
 * Un verbo che cambia qualcosa
 
-=:autonomy write=, e ogni cambiamento con =sinopia-effect-run=; ciò che
-legge con =sinopia-effect-ask=. Si prova con =--predict=: deve raccontare
+=:autonomy write=, e ogni cambiamento con =concione-run= (o =concione-live=,
+se chi guarda deve vederlo mentre va); ciò che legge con =concione-ask=. Si prova con =--predict=: deve raccontare
 =would ...= e dare lo stesso valore che darebbe davvero (capitoli 2 e 5).
 Un verbo che legge soltanto dice =read=, e allora non può scrivere.
 

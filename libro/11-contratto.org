@@ -1,0 +1,102 @@
+#+title: Il contratto
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+* Che cosa non cambia
+
+Un repository che offre verbi e chi scrive composizioni si appoggiano a
+concione. Perché non debbano muoversi ogni volta che concione cambia,
+ciò su cui si appoggiano è scritto qui, ed è chiuso: l'/interfaccia 1.0/.
+Dentro 1.x si aggiunge, non si cambia. Ciò che sta sotto, Sinopia, è
+implementazione: può cambiare, e nessun repository se ne accorge.
+
+* Il protocollo di un verbo
+
+Ciò che passa fra il gateway e un verbo, come processi:
+
+| che cosa            | come                                                              |
+|---------------------+-------------------------------------------------------------------|
+| un verbo            | un'app del flake con =meta.concione = true= (=lib.verbs= la fa)    |
+| ciò che dice di sé  | =describe=: la sua interfaccia, una riga di Lisp (capitolo 2)      |
+| le parole           | =PAROLA=VALORE=, ciascuna col suo tipo e un =:doc= (capitolo 3)   |
+| un segreto          | sull'ingresso standard, mai fra gli argomenti (capitolo 8)        |
+| ciò che dà          | un valore, una riga di Lisp sull'uscita standard (capitolo 4)     |
+| il racconto         | l'errore standard                                                 |
+| il codice           | 0 fatto, 1 fallito, 2 chiamata sbagliata, 3 a secco cieco         |
+| il secco            | =--dry-run= se legge, =--predict= se scrive (capitolo 5)          |
+| il commit           | =CONCIONE_REV=, =CONCIONE_COUNT=, =CONCIONE_ROOT= (capitolo 9)    |
+
+* Il vocabolario di un verbo
+
+Uno script di verbi scrive Emacs Lisp e queste funzioni, e nient'altro:
+
+#+begin_src emacs-lisp
+(mapcar #'car concione-verb-vocabulary)
+#+end_src
+
+#+RESULTS:
+: (concione-verb-main concione-give concione-fail concione-say concione-ask concione-run concione-live concione-read concione-write concione-input concione-env concione-get concione-why concione-verb-try concione-verb-files concione-verb-load)
+
+| funzione                                   | che cosa fa                                             |
+|--------------------------------------------+---------------------------------------------------------|
+| =concione-verb-main=                       | l'ultima riga dello script: i verbi, e i tipi           |
+| =concione-give=, =concione-fail=           | dà il valore; esce col racconto e un codice             |
+| =concione-say=                             | una riga del racconto                                   |
+| =concione-ask=, =concione-run=, =concione-live= | un comando che legge; che cambia; che cambia in diretta |
+| =concione-read=, =concione-write=          | un file                                                 |
+| =concione-input=                           | un comando col segreto sull'ingresso                    |
+| =concione-env=, =concione-get=             | una variabile dell'ingresso; di una lista               |
+| =concione-why=                             | perché un comando non ha risposto, in una riga          |
+| =concione-verb-try=, =concione-verb-files=, =concione-verb-load= | per i test: un verbo in un mondo di valori; i file dopo; lo script |
+
+Un piano è una lista di passi: due piani sono uno con =append=, un passo e
+un piano con =cons=. Un comando risponde alla sua continuazione col testo
+dell'uscita; se fallisce, chi lo chiede può dire che cosa fare di
+=(CODICE USCITA ERRORE)=, altrimenti il verbo dice quale comando e perché,
+ed esce con 1.
+
+#+begin_src emacs-lisp
+(let ((world '(:commands ((("false") . (err (exit 3 "" "no\n")))))))
+  (list (concione-verb-try '(:name "v" :interface "1.0" :autonomy read)
+                           (lambda (_pairs _input) (concione-ask '("false") #'concione-give))
+                           nil world)
+        (concione-verb-try '(:name "v" :interface "1.0" :autonomy read)
+                           (lambda (_pairs _input)
+                             (concione-ask '("false") #'concione-give
+                                           (lambda (code _out _err) (concione-give code))))
+                           nil world)))
+#+end_src
+
+#+RESULTS:
+: (("" "no
+: false: it exits with 3
+: " 1) ("3
+: " "no
+: " 0))
+
+Che uno script non esca dal vocabolario lo controlla =concione-verb-check=:
+dice i nomi di Sinopia che usa. Un repository lo fa girare nei suoi
+check, con =concione-verb-check-batch=.
+
+#+begin_src emacs-lisp
+(let ((file (make-temp-file "verbs" nil ".el")))
+  (with-temp-file file
+    (insert "(defun v (_pairs _input) (list (sinopia-effect-say \"hi\")))"))
+  (prog1 (concione-verb-check file) (delete-file file)))
+#+end_src
+
+#+RESULTS:
+: (sinopia-effect-say)
+
+* Il vocabolario delle composizioni
+
+Una composizione scrive Emacs Lisp e =plan=, =use=, =done=, =fail=,
+=send=, =pin=, =confirm=, =wait= (capitolo 7); una libreria che le aiuta
+fa i suoi passi con =concione-plan=. Si provano con =concione-world=
+(capitolo 9).
+
+* Quando cambia
+
+Un cambio di ciò che sta in questo capitolo è l'interfaccia 2.0. Il
+gateway parla allora a 1 e a 2 per un tempo, e ogni repository passa
+quando vuole. Tutto il resto, il gateway, i suoi messaggi d'errore,
+Sinopia, cambia senza che i repository si muovano.

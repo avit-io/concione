@@ -74,7 +74,7 @@ autonomia, `read` o `write`; riceve le parole come `PAROLA=VALORE` e dà un valo
  `(((:name "version" :interface "1.0" :autonomy read
      :doc "La versione per un ambiente." :asks ((env string :doc "l'ambiente")) :gives string)
     . ,(lambda (pairs input)
-         (let ((count (or (concione-get "CONCIONE_COUNT" (sinopia-script-input-env input)) "0")))
+         (let ((count (or (concione-env "CONCIONE_COUNT" input) "0")))
            (concione-give (format "1.0.%s-%s" count (alist-get 'env pairs)))))))
 ```
 
@@ -96,13 +96,13 @@ di cambiarlo.
 Una composizione è un `defun` del file delle composizioni. Le parole dopo `&optional` si
 possono omettere e valgono `nil`; `&rest` non ha nomi, e un messaggio dà ogni parola per nome.
 `send`, `pin`, `confirm` e `wait` sono di quel file soltanto: una libreria che parla agli
-oggetti li riceve, come ogni funzione, e fa i suoi passi con `sinopia-steps`, che è `plan`.
+oggetti li riceve, come ogni funzione, e fa i suoi passi con `concione-plan`, che è `plan`.
 
 ```elisp
 ;; lisp/shop-lib.el, sul loadPath
-(require 'sinopia-steps)
+(require 'concione)
 (defun shop-lib-version (send service)
-  (sinopia-steps
+  (concione-plan
     (use version (funcall send service 'version :env "staging"))
     (done (concat "v" version))))
 

@@ -109,4 +109,4 @@ Le composizioni sono codice, e il loro file è fidato come uno script.
 Chi lo scrive è chi usa il motore (capitolo 9): il motore non ne ha
 nessuna. Una libreria che parla agli oggetti non ha i quattro: li riceve
 come argomenti, =(shop-release #'send service)=, e fa i suoi passi con
-=sinopia-steps=, che è =plan=.
+=concione-plan=, che è =plan=.

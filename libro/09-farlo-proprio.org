@@ -38,7 +38,7 @@ solo, e finisce con =concione-verb-main=; ogni app ne fa un verbo.
      :asks ((env string :doc "l'ambiente"))
      :gives string)
     . ,(lambda (pairs input)
-         (let ((count (or (concione-get "CONCIONE_COUNT" (sinopia-script-input-env input)) "0")))
+         (let ((count (or (concione-env "CONCIONE_COUNT" input) "0")))
            (concione-give (format "1.0.%s-%s" count (alist-get 'env pairs))))))))
 #+end_src
 
