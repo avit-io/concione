@@ -85,12 +85,18 @@ flake (capitolo 9):
 #+end_src
 
 #+RESULTS:
-: ("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
-: (step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: (step (shop/version (env . \"prod\")) (at \"0000000000000000000000000000000000000000\") (answered \"0.9\"))
-: (done (\"1.0\" \"0.9\"))
-: " "" 0)
-
+#+begin_example
+("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
+(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+(step (shop/version (env . \"prod\")) (at \"0000000000000000000000000000000000000000\") (answered \"0.9\"))
+(done (\"1.0\" \"0.9\"))
+" "both (service . \"shop\")
+├─ pin \"shop\" \"main\" → \"0000000000000000000000000000000000000000\"
+├─ shop/version (env . \"staging\") @0000000 → \"1.0\"
+├─ shop/version (env . \"prod\") @0000000 → \"0.9\"
+└─ done (\"1.0\" \"0.9\")
+" 0)
+#+end_example
 Più verbi dello stesso oggetto vedono lo stesso commit solo se lo si
 ferma con =pin= (capitolo 6).
 

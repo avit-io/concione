@@ -52,7 +52,11 @@ standard. Uno per verbo, e di un tipo di stringhe.
 : ("(step (shop/login (to . \"registry.example\")) (at \"0000000000000000000000000000000000000000\") (answered (secret shop/login)))
 : (step (shop/publish (image . \"shop:1\") (access secret shop/login)) (at \"0000000000000000000000000000000000000000\") (answered \"registry.example/shop:1\"))
 : (done \"registry.example/shop:1\")
-: " "" 0)
+: " "publish-there (service . \"shop\")
+: ├─ shop/login (to . \"registry.example\") @0000000 → (secret shop/login)
+: ├─ shop/publish (image . \"shop:1\") (access secret shop/login) @0000000 → \"registry.example/shop:1\"
+: └─ done \"registry.example/shop:1\"
+: " 0)
 
 Nel giro l'accesso è =(secret shop/login)=: il nome dice da dove viene, e
 basta. Il testo è passato solo per l'ingresso di =publish=.

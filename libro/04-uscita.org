@@ -10,7 +10,7 @@ stesso modo, e ciascuno per una cosa sola.
 | dove            | che cosa                                                       |
 |-----------------+----------------------------------------------------------------|
 | uscita standard | solo valori, una riga di Lisp ciascuno, da rileggere con =read= |
-| errore standard | il racconto, per chi guarda: ciò che succede, e perché è fallito |
+| errore standard | per chi guarda: l'albero della chiamata, il racconto, perché è fallito |
 | codice          | com'è finita                                                   |
 
 | codice | vuol dire                                               |
@@ -29,12 +29,36 @@ Un errore, del gateway o di un verbo, è una riga sola, =CHI: CHE COSA=:
 =CHE COSA= è ciò che non va. Quanto sia grave lo dice il codice, non la
 riga.
 
+* L'albero
+
+Chi guarda vede la chiamata come il gateway la valuta: un albero. Una
+composizione è un nodo, che si apre quando è chiamata e si chiude con il
+suo valore, =done=. Un passo, =pin=, un messaggio a un verbo, =wait=, è una
+foglia del nodo in cui sta, con ciò che ha risposto: a secco dice
+=(predicted)=, e se non si vede =? (unpredictable)=. Una composizione che
+chiama sé stessa, per fare un altro giro, apre un nodo dentro il suo.
+
+: ship (service . "shop")
+: ├─ shop/version (env . "staging") @0000000 → "1.0"
+: ├─ shop/build (version . "1.0") @0000000 → "shop:1.0"
+: └─ done "shop:1.0"
+
+L'albero dice ciò che dicono i passi sull'uscita standard, ma per gli
+occhi e non per =read=: un valore lungo è tagliato, il commit è corto. Chi
+vuole i valori legge l'uscita standard; l'albero non è un formato.
+
+Se la chiamata fallisce, l'albero si ferma lì, e l'ultima riga dice perché.
+
 * Il racconto
 
 Ciò che i comandi di un verbo stampano mentre lavorano, una compilazione,
 un push, un diff, è racconto: va sull'errore standard, e chi guarda lo
 vede man mano. È la regola di Sinopia (capitolo 5 del suo libro), e vale
 per ogni comando.
+
+Oggi il racconto passa tra le righe dell'albero. Che vada altrove, in un
+file, e a video resti l'albero, è di Sinopia: dove va il racconto di uno
+script lo decide chi lo fa partire.
 
 Qui un oggetto con due verbi: =build=, che scrive, e =count=, che legge
 e dà un numero.
@@ -55,7 +79,8 @@ e dà un numero.
 
 #+RESULTS:
 : ("(step (shop/build (version . \"1.0\")) (at \"0000000000000000000000000000000000000000\") (answered \"shop:1.0\"))
-: " "" 0)
+: " "shop/build (version . \"1.0\") @0000000 → \"shop:1.0\"
+: " 0)
 
 Se fallisce, l'uscita resta vuota: ciò che è successo è nel racconto, e il
 codice dice com'è finita.

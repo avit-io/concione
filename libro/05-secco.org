@@ -48,7 +48,11 @@ si fanno. Il passo dice =predicted= invece di =answered=.
 : ("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
 : (step (shop/build (version . \"1.0\")) (at \"0000000000000000000000000000000000000000\") (predicted \"shop:1.0\"))
 : (done \"shop:1.0\")
-: " "" 0)
+: " "ship (service . \"shop\")
+: ├─ shop/version (env . \"staging\") @0000000 → \"1.0\"
+: ├─ shop/build (version . \"1.0\") @0000000 → \"shop:1.0\" (predicted)
+: └─ done \"shop:1.0\"
+: " 0)
 
 * Fin dove si vede
 
@@ -65,7 +69,10 @@ codice 3.
 #+RESULTS:
 : ("(step (shop/build (version . \"1.0\")) (at \"0000000000000000000000000000000000000000\") (predicted \"shop:1.0\"))
 : (step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (unpredictable))
-: " "" 3)
+: " "rebuild (service . \"shop\")
+: ├─ shop/build (version . \"1.0\") @0000000 → \"shop:1.0\" (predicted)
+: ├─ shop/version (env . \"staging\") @0000000 → ? (unpredictable)
+: " 3)
 
 Il 3 non è un errore, ed è diverso da 0: un giro a secco finito a metà non
 è un giro a secco riuscito. Una pipeline che fa =concione --dry-run X &&
@@ -85,7 +92,11 @@ la stessa forma.
 : ("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
 : (step (shop/build (version . \"1.0\")) (at \"0000000000000000000000000000000000000000\") (answered \"shop:1.0\"))
 : (done \"shop:1.0\")
-: " "" 0)
+: " "ship (service . \"shop\")
+: ├─ shop/version (env . \"staging\") @0000000 → \"1.0\"
+: ├─ shop/build (version . \"1.0\") @0000000 → \"shop:1.0\"
+: └─ done \"shop:1.0\"
+: " 0)
 
 * Senza --yes niente cambia il mondo
 
@@ -101,5 +112,7 @@ che una composizione dice di sé: lo tiene Sinopia, passo per passo.
 
 #+RESULTS:
 : ("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: " "shop/build changes the world: again with --yes or --confirm, or try with --dry-run
+: " "ship (service . \"shop\")
+: ├─ shop/version (env . \"staging\") @0000000 → \"1.0\"
+: shop/build changes the world: again with --yes or --confirm, or try with --dry-run
 : " 2)

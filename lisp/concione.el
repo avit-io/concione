@@ -53,6 +53,7 @@
   "The steps of a library of compositions: what `plan' is in a composition.")
 
 (require 'concione-verb)
+(require 'concione-tree)
 
 (defconst concione-options
   '((dry-run flag "do the readings, and say what would change instead of changing it")
@@ -154,12 +155,14 @@ first message: an error in it ends the call with 1, and says after what."
     (`(err ,condition)
      (concione-fail (format "after %s: %s" after (error-message-string condition))))))
 
-(defun concione--then (message how value k &optional rev)
+(defun concione--then (context message how value k &optional rev)
   "The plan that says the step of MESSAGE, and then K of VALUE.
 HOW is answered or predicted; REV, if there is one, the commit of the object
-that answered."
-  (cons (sinopia-effect-out (concione-line `(step ,message ,@(and rev `((at ,rev))) (,how ,value))))
-        (concione--go-on (car message) k value)))
+that answered.  The step is a value, on the standard output, and a leaf of the
+tree of CONTEXT, on the standard error."
+  (append (list (sinopia-effect-out (concione-line `(step ,message ,@(and rev `((at ,rev))) (,how ,value))))
+                (sinopia-effect-say (concione-tree-leaf (plist-get context :tree) message rev how value)))
+          (concione--go-on (car message) k value)))
 
 (defun concione--value (text)
   "The one value that TEXT, what a verb printed, holds, as a result."
@@ -168,7 +171,7 @@ that answered."
      (sinopia-ok value))
     (_ (sinopia-err 'not-one-value))))
 
-(defun concione--answered (message rev how interface text k)
+(defun concione--answered (context message rev how interface text k)
   "The plan that says the step of MESSAGE to the object at REV, then K.
 HOW is answered or predicted.
 TEXT is what the verb printed: one value, of the type INTERFACE gives, or of
@@ -185,7 +188,7 @@ verb that has not given that has not answered, and the call ends with 1."
                      (concione-type-value gives (plist-get interface :types) value))
                     (t (sinopia-ok value))))
              (wrong wrong))
-      (`(ok ,value) (concione--then message how value k rev))
+      (`(ok ,value) (concione--then context message how value k rev))
       ;; What it printed is not said: it may be a secret.
       (_ (concione-fail (format "%s: did not give one value%s"
                                 name (if (and gives (symbolp gives)) (format " of %s" gives) "")))))))
@@ -281,6 +284,7 @@ on its standard output, and its story, which is seen as it comes, on its error."
           ;; the dry run ends here, and says so with its code.
           ((and (eq (plist-get interface :autonomy) 'read) (member object (car predicted)))
            (list (sinopia-effect-out (concione-line `(step ,message (at ,rev) (unpredictable))))
+                 (sinopia-effect-say (concione-tree-leaf (plist-get context :tree) message rev 'unpredictable nil))
                  (sinopia-effect-exit 3)))
           ;; Dry, a verb that reads is asked dry too: it does its readings as ever, and if it
           ;; is not what it says, it says what it would change instead of changing it.
@@ -288,7 +292,7 @@ on its standard output, and its story, which is seen as it comes, on its error."
            (list (sinopia-effect-ask
                   (apply call (and (plist-get context :dry) '("--dry-run")))
                   (concione--answer
-                   (lambda (out) (concione--answered message rev 'answered interface out k))
+                   (lambda (out) (concione--answered context message rev 'answered interface out k))
                    direct))))
           ((plist-get context :dry)
            (list (sinopia-effect-ask
@@ -296,16 +300,16 @@ on its standard output, and its story, which is seen as it comes, on its error."
                   (concione--answer
                    (lambda (out)
                      (setcar predicted (cons object (car predicted)))
-                     (concione--answered message rev 'predicted interface out k))
+                     (concione--answered context message rev 'predicted interface out k))
                    direct))))
-          ((plist-get context :yes) (concione--run message rev call interface direct k))
+          ((plist-get context :yes) (concione--run context message rev call interface direct k))
           ;; With --confirm the person at the terminal says yes to each change, as it comes.
           ((plist-get context :confirm)
            (list (sinopia-effect-prompt
                   (format "%S at %s: change the world? [y/N] " message rev)
                   (lambda (answer)
                     (pcase answer
-                      (`(ok ,(or "y" "Y" "yes")) (concione--run message rev call interface direct k))
+                      (`(ok ,(or "y" "Y" "yes")) (concione--run context message rev call interface direct k))
                       (`(ok ,_) (concione-fail (format "%s: not confirmed" name) 2))
                       (_ (concione-fail (format "%s changes the world, and no one is there to confirm it: \
 again with --yes, or try with --dry-run" name)
@@ -316,12 +320,12 @@ again with --yes, or try with --dry-run" name)
 or try with --dry-run" name)
                             2)))))
 
-(defun concione--run (message rev call interface direct k)
+(defun concione--run (context message rev call interface direct k)
   "The plan that runs the verb that MESSAGE calls at REV, as CALL makes it; then K."
   (list (sinopia-effect-run
          (funcall call)
          (concione--answer
-          (lambda (out) (concione--answered message rev 'answered interface out k))
+          (lambda (out) (concione--answered context message rev 'answered interface out k))
           direct))))
 
 (defun concione-send (context object verb pairs)
@@ -377,7 +381,7 @@ on BRANCH meanwhile."
       (pcase (cdr (assoc object (plist-get context :objects)))
         ('nil (concione-fail (format "%s: not in the catalog" object) 2))
         (url (concione--commit object url branch
-                               (lambda (rev) (concione--then (list 'pin object branch) 'answered rev k))))))))
+                               (lambda (rev) (concione--then context (list 'pin object branch) 'answered rev k))))))))
 
 (defconst concione--verbs-of-system
   (concat "apps: let own = apps.${builtins.currentSystem} or {}; in "
@@ -432,7 +436,7 @@ at which AT is now; one whose description this gateway does not speak to is
   "The steps that wait SECONDS; dry, they say they would, and do not wait."
   (lambda (k)
     (if (plist-get context :dry)
-        (concione--then (list 'wait seconds) 'predicted nil k)
+        (concione--then context (list 'wait seconds) 'predicted nil k)
       (list (sinopia-effect-ask (list "sleep" (format "%s" seconds))
                                 (lambda (_) (concione--go-on 'wait k nil)))))))
 
@@ -533,7 +537,28 @@ what the commentary says, and the last three have CONTEXT."
                           (wait (seconds) (concione-wait ',context seconds)))
                   ,@forms))
              t)
+       ;; Each is a node of the tree of the call, however it is called: by a message or by
+       ;; another composition.  Its code is not touched: it is wrapped.
+       (pcase-dolist (`(,name ,args ,_) compositions)
+         (fset name (concione--node context name (apply #'append (concione--args args))
+                                    (symbol-function name))))
        compositions))))
+
+(defun concione--node (context name words function)
+  "FUNCTION, the composition NAME of args WORDS, as a node of the tree of CONTEXT.
+Its steps open the node, and close it with their value.  What gives a value
+and not steps, as a translation does, is a leaf of whoever calls it."
+  (lambda (&rest values)
+    (let ((steps (apply function values))
+          (tree (plist-get context :tree)))
+      (if (and (functionp steps) (not (symbolp steps)))
+          (lambda (k)
+            (cons (sinopia-effect-say
+                   (concione-tree-open tree name (seq-filter #'cdr (cl-mapcar #'cons words values))))
+                  (funcall steps (lambda (value)
+                                   (cons (sinopia-effect-say (concione-tree-close tree value))
+                                         (funcall k value))))))
+        steps))))
 
 (defun concione--args (args)
   "The words that ARGS ask: (REQUIRED OPTIONAL), each a list of symbols."
@@ -677,6 +702,8 @@ leaves with 2 and nothing is done."
                                 ;; ponytail: the objects a prediction changed, in a cell that the
                                 ;; plan fills as it is done: a plan of a call is done once.
                                 :predicted (list nil)
+                                ;; What is seen of the call: see `concione-tree'.
+                                :tree (concione-tree)
                                 ;; What each verb said of itself, at its commit.
                                 :described (list nil))))
              (pcase (concione--compositions context forms)
