@@ -69,7 +69,7 @@ autonomia, `read` o `write`; riceve le parole come `PAROLA=VALORE` e dà un valo
 
 (concione-verb-main
  `(((:name "version" :interface "1.0" :autonomy read
-     :asks ((env string)) :gives string)
+     :doc "La versione per un ambiente." :asks ((env string :doc "l'ambiente")) :gives string)
     . ,(lambda (pairs input)
          (let ((count (or (concione-get "CONCIONE_COUNT" (sinopia-script-input-env input)) "0")))
            (concione-give (format "1.0.%s-%s" count (alist-get 'env pairs)))))))

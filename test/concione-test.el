@@ -149,10 +149,19 @@ It prints the pairs it is given."
                    '(b "main")))
     (should-not (seq-some #'sinopia-law-check (sinopia-card-laws (concione-type-card 'environment concione-test--types))))))
 
-(ert-deftest concione-a-word-as-it-was-first-written-is-a-string ()
-  (should (equal (concione-verb-word '(version "the version")) '(version string)))
-  (should (equal (concione-verb-word '(access "the access" secret)) '(access string :secret t)))
-  (should (equal (concione-verb-word '(env environment)) '(env environment))))
+(ert-deftest concione-a-word-has-a-type-and-a-text ()
+  (should-not (concione-verb--word-wrong '(env environment :doc "where")))
+  (should-not (concione-verb--word-wrong '(access string :doc "the access" :secret t)))
+  ;; The form of before, a text in place of the type, is not a word any more.
+  (should (concione-verb--word-wrong '(version "the version")))
+  (should (concione-verb--word-wrong '(env environment :doc 3)))
+  (should (concione-verb--word-wrong '(env environment :moon t)))
+  ;; A verb with such a word is wrong: 1, whoever calls it.
+  (should (equal (nth 2 (concione-test--typed '(:name "v" :interface "1.0" :autonomy read
+                                                :asks ((version "the version")))
+                                              "version=1"))
+                 1)))
+
 
 ;;;; The gateway
 
