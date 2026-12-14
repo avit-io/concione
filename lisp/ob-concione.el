@@ -4,8 +4,11 @@
 
 ;;; Commentary:
 ;; The body of a `concione' block is its messages, as they are written: it goes to the
-;; standard input of concione, and what concione answers is the result.  Nothing is evaluated
-;; here.  The header argument :cmdline gives the options of the call: --dry-run.
+;; standard input of concione, and what concione gives, the values on its standard output, is
+;; the result.  Its story, the standard error, goes where Org puts the errors of a command, as
+;; does a code that is not 0: 3, a dry run that could not see further, keeps its result.
+;; Nothing is evaluated here.  The header argument :cmdline gives the options of the call:
+;; --dry-run.
 ;;
 ;; Which objects and compositions there are is the concione's that is found: the one a flake
 ;; made with `lib.concione', on the path.

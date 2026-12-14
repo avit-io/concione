@@ -16,15 +16,19 @@
 ;;   (catalog)                         what there is
 ;;   (verbs OBJECT)                    the verbs of OBJECT, and what each says of itself
 ;;
-;; Each step is said as a value, a line of Lisp:
+;; What comes out is as for a verb.  The standard output is values only, a line of Lisp each,
+;; to be read back: a step for each message, and last the value of the composition.
 ;;   (step (shop/version (env . "staging")) (answered "1.0.7-staging.abcdef"))
-;; The answer of a verb that reads is what it printed; of one that writes, whose run is shown
-;; as it comes, its last line.  Dry, a verb that reads is asked, and one that writes is read as
-;; its prediction, with --predict: it says what it would do, and its last line is the answer,
-;; (predicted ...).  An object that a predicted command has changed is not asked again, since
-;; what it would answer is not known: the step is (unpredictable), and the dry run ends there.
-;; An answer is read as the type that the verb says it gives (:gives), and a composition has
-;; that value; a prediction stays a text.
+;;   (done "registry/shop:1.0")
+;; The standard error is the story, for who watches: what the verbs tell as they go, and why a
+;; call failed.  The code says how it ended: 0 done, 1 failed, 2 the message of the caller is
+;; wrong and nothing was done, 3 dry and it could not see further.
+;;
+;; A verb answers with one value on its standard output, of the type it says it gives
+;; (:gives), and a composition has that value.  Dry, a verb that reads is asked dry, and one
+;; that writes is read as its prediction, with --predict: what it would give, (predicted ...).
+;; An object that a prediction has changed is not asked again, since what it would answer is
+;; not known: the step is (unpredictable), and the dry run ends there, with 3.
 ;;
 ;; The pair `at' is not of the object but of the call: the commit, the branch or the tag at
 ;; which the object is asked.  A branch or a tag, or the branch of the flake without `at', is
@@ -58,9 +62,9 @@
 
 (defun concione--pair-p (pair)
   "Whether PAIR is (KEY . VALUE).
-KEY is a symbol, VALUE a string, t for a flag, or a secret."
+KEY is a symbol, VALUE a string or a secret."
   (and (consp pair) (symbolp (car pair))
-       (or (stringp (cdr pair)) (eq (cdr pair) t) (sinopia-secret-p (cdr pair)))))
+       (or (stringp (cdr pair)) (sinopia-secret-p (cdr pair)))))
 
 (defun concione--pairs-p (pairs)
   "Whether PAIRS is a list of pairs, with one secret at most."
@@ -81,16 +85,15 @@ where the reading stopped."
 
 ;;;; Objects
 
-(defun concione--answer (shown k)
-  "A continuation for the result of the call of a verb.
-On ok it goes on with K of what the verb printed.
-Otherwise the plan ends with its code, and shows what it printed unless SHOWN."
+(defun concione--answer (k &optional direct)
+  "A continuation for the result of a command: on ok, K of what it printed.
+A command that fails has said why on its standard error, which is the story
+and has been seen: the call ends, with 2 if the command says the message is
+wrong and the message is the caller's own (DIRECT), else with 1."
   (lambda (result)
     (pcase-exhaustive result
       (`(ok ,text) (funcall k text))
-      (`(err (exit ,code ,out ,error))
-       (append (unless shown (list (sinopia-effect-out out) (sinopia-effect-say error)))
-               (list (sinopia-effect-exit code))))
+      (`(err (exit ,code . ,_)) (list (sinopia-effect-exit (if (and direct (eql code 2)) 2 1))))
       (`(err ,reason) (concione-fail (format "[ERROR] nix: %s" (concione-why reason)))))))
 
 (defun concione--go-on (after k value)
@@ -105,21 +108,36 @@ first message: an error in it ends the call with 1, and says after what."
 (defun concione--then (message how value k)
   "The plan that says the step of MESSAGE, and then K of VALUE.
 HOW is answered or predicted."
-  (cons (sinopia-effect-out (format "%S\n" (list 'step message (list how value))))
+  (cons (sinopia-effect-out (concione-line (list 'step message (list how value))))
         (concione--go-on (car message) k value)))
 
-(defun concione--answered (message interface value k)
-  "The plan that says the step of MESSAGE answered with VALUE, then K of it.
-VALUE is a text.  If INTERFACE gives a type that is not `string', VALUE is read
-as that type, and K has the value; one that is not of it ends the call with 1:
-the verb has not given what it says.  A secret is not read."
-  (let ((gives (plist-get interface :gives)))
-    (if (or (not (symbolp gives)) (memq gives '(nil string)) (sinopia-secret-p value))
-        (concione--then message 'answered value k)
-      (pcase (concione-type-read gives (plist-get interface :types) value)
-        (`(ok ,typed) (concione--then message 'answered typed k))
-        (_ (concione-fail (format "[ERROR] %s answered %S, which is not %s"
-                                  (car message) value gives)))))))
+(defun concione--value (text)
+  "The one value that TEXT, what a verb printed, holds, as a result."
+  (pcase (sinopia-try (lambda () (read-from-string text)))
+    ((and `(ok (,value . ,end)) (guard (string-blank-p (substring text end))))
+     (sinopia-ok value))
+    (_ (sinopia-err 'not-one-value))))
+
+(defun concione--answered (message how interface text k)
+  "The plan that says the step of MESSAGE, HOW answered or predicted, then K.
+TEXT is what the verb printed: one value, of the type INTERFACE gives, or of
+any if it gives none; with :secret t a string, which K has as a secret.  A
+verb that has not given that has not answered, and the call ends with 1."
+  (let ((gives (plist-get interface :gives))
+        (name (car message)))
+    (pcase (pcase (concione--value text)
+             (`(ok ,value)
+              (cond ((plist-get interface :secret)
+                     (if (stringp value) (sinopia-ok (sinopia-secret (symbol-name name) value))
+                       (sinopia-err 'not-a-string)))
+                    ((and gives (symbolp gives))
+                     (concione-type-value gives (plist-get interface :types) value))
+                    (t (sinopia-ok value))))
+             (wrong wrong))
+      (`(ok ,value) (concione--then message how value k))
+      ;; What it printed is not said: it may be a secret.
+      (_ (concione-fail (format "[ERROR] %s did not give one value%s"
+                                name (if (and gives (symbolp gives)) (format " of %s" gives) "")))))))
 
 (defun concione--interface (text)
   "The interface that TEXT holds, as a verb gives it to `describe'.
@@ -165,7 +183,7 @@ the flake.  A whole commit is itself, and nothing is asked."
     (list (sinopia-effect-ask
            `("nix" "flake" "metadata" "--refresh" "--json" ,(concione--at-url url at))
            (concione--answer
-            nil (lambda (json)
+            (lambda (json)
                   (pcase (sinopia-try (lambda () (alist-get 'rev (alist-get 'locked (json-parse-string
                                                                                      json :object-type 'alist)))))
                     (`(ok ,(and rev (pred stringp))) (funcall k rev))
@@ -184,7 +202,7 @@ asked again."
       (list (sinopia-effect-ask
              (concione--argv url rev verb '("describe"))
              (concione--answer
-              nil (lambda (text)
+              (lambda (text)
                     (let ((interface (concione--interface text)))
                       ;; ponytail: filled as the plan is done, as :predicted.
                       (when described (setcar described (cons (cons key interface) (car described))))
@@ -194,58 +212,40 @@ asked again."
   "The plan that hands MESSAGE to the verb of OBJECT; then K.
 INTERFACE is what the verb says of itself.
 CALL makes the command, of the words to add to those of MESSAGE.  CONTEXT says
-whether it is dry, the environment, and the objects a prediction has changed."
+whether it is dry, whether the message is the caller's own, and the objects a
+prediction has changed.  Every verb is asked, never run live: what it gives is
+on its standard output, and its story, which is seen as it comes, on its error."
   (let ((name (car message))
-        (predicted (plist-get context :predicted))
-        (missing (seq-remove (lambda (variable) (concione-get variable (plist-get context :env)))
-                             (plist-get interface :needs))))
+        (direct (plist-get context :direct))
+        (predicted (plist-get context :predicted)))
     (cond ((concione--interface-wrong interface)
            (concione-fail (format "[ERROR] %s %s" name (concione--interface-wrong interface))))
-          (missing (concione-fail (format "%s wants in the environment: %s" name (string-join missing " "))
-                                  2))
+          ;; Dry, after a prediction has changed the object, what it would answer is not known:
+          ;; the dry run ends here, and says so with its code.
           ((and (eq (plist-get interface :autonomy) 'read) (member object (car predicted)))
-           (list (sinopia-effect-out (format "%S\n" (list 'step message '(unpredictable))))
-                 (sinopia-effect-exit 0)))
+           (list (sinopia-effect-out (concione-line (list 'step message '(unpredictable))))
+                 (sinopia-effect-exit 3)))
           ;; Dry, a verb that reads is asked dry too: it does its readings as ever, and if it
           ;; is not what it says, it says what it would change instead of changing it.
           ((eq (plist-get interface :autonomy) 'read)
            (list (sinopia-effect-ask
                   (apply call (and (plist-get context :dry) '("--dry-run")))
                   (concione--answer
-                   nil (lambda (out)
-                         (concione--answered message interface
-                                             (if (plist-get interface :secret)
-                                                 (sinopia-secret (symbol-name name) (string-trim out))
-                                               (string-trim out))
-                                             k))))))
+                   (lambda (out) (concione--answered message 'answered interface out k))
+                   direct))))
           ((plist-get context :dry)
            (list (sinopia-effect-ask
                   (funcall call "--predict")
                   (concione--answer
-                   nil (lambda (out)
-                         (let ((lines (split-string out "\n" t)))
-                           (setcar predicted (cons object (car predicted)))
-                           (cons (sinopia-effect-out (mapconcat (lambda (line) (concat line "\n"))
-                                                                (butlast lines) ""))
-                                 (concione--last-line message 'predicted lines k))))))))
-          (t (list (sinopia-effect-live
+                   (lambda (out)
+                     (setcar predicted (cons object (car predicted)))
+                     (concione--answered message 'predicted interface out k))
+                   direct))))
+          (t (list (sinopia-effect-run
                     (funcall call)
                     (concione--answer
-                     t (lambda (out)
-                         (concione--last-line message 'answered (split-string out "\n" t) k
-                                              interface)))))))))
-
-(defun concione--last-line (message how lines k &optional interface)
-  "The plan that says the step of MESSAGE with the last of LINES, then K of it.
-HOW is answered or predicted.  A verb that writes answers with its last line:
-without one it has not answered, and the call ends with 1.  An answer is read
-as the type INTERFACE gives; a prediction stays a text: it says, it
-does not give."
-  (if lines
-      (if (eq how 'answered)
-          (concione--answered message interface (car (last lines)) k)
-        (concione--then message how (car (last lines)) k))
-    (concione-fail (format "[ERROR] %s printed no line, and its last line is its answer" (car message)))))
+                     (lambda (out) (concione--answered message 'answered interface out k))
+                     direct)))))))
 
 (defun concione-send (context object verb pairs)
   "The steps that send VERB, with PAIRS, to OBJECT of CONTEXT.
@@ -258,7 +258,7 @@ symbols to strings or secrets.  The verb is first asked to describe itself."
         ('nil (concione-fail (format "no object %s in the catalog" object) 2))
         ((guard (not (concione--pairs-p pairs)))
          (concione-fail (format "not a message: %S" (list 'not-pairs pairs)) 2))
-        ;; `at' goes into the address of the flake: a text, never a flag or a secret.
+        ;; `at' goes into the address of the flake: a text, never a secret.
         ((guard (let ((at (assq 'at pairs))) (and at (not (stringp (cdr at))))))
          (concione-fail (format "not a message: %S" (list 'at-not-a-text (assq 'at pairs))) 2))
         (url
@@ -327,7 +327,7 @@ gateway does not speak to is (verb OBJECT/VERB (wrong WHY))."
           (list (sinopia-effect-ask
                  `("nix" "flake" "show" "--json" ,(concione--at-url url rev))
                  (concione--answer
-                  nil (lambda (json)
+                  (lambda (json)
                         (pcase (sinopia-try (lambda () (concione--verb-names json)))
                           (`(ok ,names)
                            (named-let each ((names names))
@@ -337,7 +337,7 @@ gateway does not speak to is (verb OBJECT/VERB (wrong WHY))."
                                 context url rev (car names)
                                 (lambda (interface)
                                   (cons (sinopia-effect-out
-                                         (format "%S\n" (list 'verb (intern (concat object "/" (car names)))
+                                         (concione-line (list 'verb (intern (concat object "/" (car names)))
                                                               (pcase (concione--interface-wrong interface)
                                                                 ('nil interface)
                                                                 (why (list 'wrong why))))))
@@ -466,7 +466,7 @@ is not given is nil."
               (lambda ()
                 (funcall (apply name (seq-map (lambda (arg) (alist-get arg pairs))
                                               (append required optional)))
-                         (lambda (value) (list (sinopia-effect-out (format "%S\n" (list 'done value))))))))
+                         (lambda (value) (list (sinopia-effect-out (concione-line (list 'done value))))))))
         (`(ok ,plan) plan)
         (`(err ,condition) (concione-fail (format "%s: %s" name (error-message-string condition)) 2))))))
 
@@ -493,9 +493,9 @@ with the head of the message."
 
 (defun concione--catalog (context)
   "What there is in CONTEXT, one a line, to be read back."
-  (concat (mapconcat (pcase-lambda (`(,name . ,url)) (format "%S\n" (list 'object (intern name) url)))
+  (concat (mapconcat (pcase-lambda (`(,name . ,url)) (concione-line (list 'object (intern name) url)))
                      (plist-get context :objects))
-          (mapconcat (lambda (composition) (format "%S\n" (cons 'composition composition)))
+          (mapconcat (lambda (composition) (concione-line (cons 'composition composition)))
                      (plist-get context :compositions))))
 
 (defun concione--message-plan (context message)
@@ -504,7 +504,8 @@ with the head of the message."
     ('(catalog) (list (sinopia-effect-out (concione--catalog context))))
     (`(verbs ,object) (concione-verbs context object))
     (`(composition ,composition ,pairs) (concione--compose composition pairs))
-    (`(object ,object ,verb ,pairs) (funcall (concione-send context object verb pairs) #'ignore))
+    (`(object ,object ,verb ,pairs)
+     (funcall (concione-send (append '(:direct t) context) object verb pairs) #'ignore))
     (`(err ,reason) (concione-fail (format "not a message: %S" reason) 2))))
 
 (defun concione--sequence (context text)
@@ -551,7 +552,7 @@ or has not the form of a message, leaves with 2 and nothing is done."
         (concione--with-file
          (plist-get world :compositions) #'concione-messages
          (lambda (forms)
-           (let ((context (list :objects objects :env (sinopia-script-input-env input)
+           (let ((context (list :objects objects
                                 :dry (alist-get 'dry-run options) :yes (alist-get 'yes options)
                                 ;; ponytail: the objects a prediction changed, in a cell that the
                                 ;; plan fills as it is done: a plan of a call is done once.
