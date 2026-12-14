@@ -316,6 +316,28 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                  (list (concione-test--step '(shop/version (env . "staging")) '(answered "1.0.7-staging.abcdef"))
                        (concione-test--seen '(shop/version (env . "staging")) '(answered "1.0.7-staging.abcdef")) 0))))
 
+(ert-deftest concione-a-branch-that-is-not-there-is-said-so ()
+  "A branch that is not answered is asked again, without it: so a branch not there
+is told from a flake that cannot be reached, by the same tool with the same access."
+  (let* ((at-moon '("nix" "flake" "metadata" "--refresh" "--json" "git+ssh://git.example/shop?ref=moon"))
+         (as-it-is '("nix" "flake" "metadata" "--refresh" "--json" "git+ssh://git.example/shop"))
+         (not-there `((,at-moon . (err (exit 1 "" "fatal: couldn't find remote ref\nerror: Failed to fetch\n")))
+                      (,as-it-is . (ok "{\"locked\":{\"rev\":\"0123\"}}"))))
+         (unreached `((,at-moon . (err (exit 1 "" "error: Failed to fetch\n")))
+                      (,as-it-is . (err (exit 1 "" "error: Failed to fetch\n"))))))
+    ;; The caller wrote it: the message is to mend, 2.
+    (should (equal (concione-test--last (concione-test--receive "(shop/version (at . \"moon\"))" not-there))
+                   '("" "shop: no branch or tag moon\n" 2)))
+    (should (equal (concione-test--last (concione-test--receive "(verbs shop (at . \"moon\"))" not-there))
+                   '("" "shop: no branch or tag moon\n" 2)))
+    ;; A composition wrote it: the call failed, 1.
+    (should (equal (concione-test--last (concione-test--receive "(ship (service . \"shop\") (env . \"moon\"))"
+                                                                not-there '("--dry-run")))
+                   '("" "shop: no branch or tag moon\n" 1)))
+    ;; Not reached: why, as the tool said it last.
+    (should (equal (concione-test--last (concione-test--receive "(shop/version (at . \"moon\"))" unreached))
+                   '("" "shop: cannot be reached: error: Failed to fetch\n" 1)))))
+
 (ert-deftest concione-at-says-the-branch-or-the-commit-and-is-not-a-word-of-the-verb ()
   (should (equal (car (concione-test--receive
                        "(shop/version (at . \"preview\") (env . \"preview\"))"

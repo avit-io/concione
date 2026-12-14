@@ -165,9 +165,9 @@ the caller's own (DIRECT), else with 1."
       (`(err (exit ,code ,_ ,error))
        (list (sinopia-effect-say
               (format "%s: exit %s%s\n" who code
-                      (pcase (last (split-string error "\n" t "[ \t]+"))
-                        (`(,line) (concat ": " line))
-                        (_ ""))))
+                      (pcase (concione--last-line error)
+                        ('nil "")
+                        (line (concat ": " line)))))
              (sinopia-effect-exit (if (and direct (eql code 2)) 2 1))))
       (`(err ,reason) (concione-fail (format "nix: %s" (concione-why reason)))))))
 
@@ -258,22 +258,45 @@ What the gateway does to reach a verb, fetching and evaluating, is not a step
 of the composition: the story has the steps.  If it fails, it tells why."
   (sinopia-effect-told nil argv))
 
-(defun concione--commit (object url at k)
+(defun concione--last-line (error)
+  "The last line that ERROR, what a command said on its error, has, or nil."
+  (car (last (split-string error "\n" t "[ \t]+"))))
+
+(defun concione--commit (object url at code k)
   "The plan that goes on with K of the commit at which AT of OBJECT is now.
 URL is the address of its flake, AT a commit, a branch or a tag.  A whole
-commit is itself, and nothing is asked."
+commit is itself, and nothing is asked.  If AT is not asked, the flake is
+asked as it is, with no AT, of the same tool with the same access: if it
+answers, AT is not there, and the call ends with CODE; if not, OBJECT cannot
+be reached, and the call ends with 1."
   (if (and at (string-match-p concione--rev at))
       (funcall k at)
     ;; --refresh: a branch is asked as it is now, not as nix last saw it.
-    (list (sinopia-effect-ask
-           (concione--quiet `("nix" "flake" "metadata" "--refresh" "--json" ,(concione--at-url url at)))
-           (concione--answer (format "%s at %s" object at)
-            (lambda (json)
-                  (pcase (sinopia-try (lambda () (alist-get 'rev (alist-get 'locked (json-parse-string
-                                                                                     json :object-type 'alist)))))
-                    (`(ok ,(and rev (pred stringp))) (funcall k rev))
-                    (_ (concione-fail (format "%s: does not say the commit of %s"
-                                              object at))))))))))
+    (let ((metadata (lambda (at) (concione--quiet `("nix" "flake" "metadata" "--refresh" "--json"
+                                                     ,(concione--at-url url at))))))
+      (list (sinopia-effect-ask
+             (funcall metadata at)
+             (lambda (result)
+               (pcase result
+                 (`(err (exit ,_ ,_ ,error))
+                  (list (sinopia-effect-ask
+                         (funcall metadata nil)
+                         (lambda (again)
+                           (if (eq (car again) 'ok)
+                               (concione-fail (format "%s: no branch or tag %s" object at) code)
+                             (concione-fail (format "%s: cannot be reached%s" object
+                                                    (pcase (concione--last-line error)
+                                                      ('nil "")
+                                                      (line (concat ": " line))))))))))
+                 (_ (funcall
+                     (concione--answer
+                      (format "%s at %s" object at)
+                      (lambda (json)
+                        (pcase (sinopia-try (lambda () (alist-get 'rev (alist-get 'locked (json-parse-string
+                                                                                           json :object-type 'alist)))))
+                          (`(ok ,(and rev (pred stringp))) (funcall k rev))
+                          (_ (concione-fail (format "%s: does not say the commit of %s" object at))))))
+                     result)))))))))
 
 (defun concione--describe (context url rev verb k)
   "The plan that goes on with K of what VERB of URL at REV says of itself.
@@ -383,6 +406,8 @@ symbols to strings or secrets.  The verb is first asked to describe itself."
            ;; it is, whatever is pushed meanwhile.
            (concione--commit
             object url at
+            ;; An at the caller wrote is the caller's to mend: 2; one of a composition, 1.
+            (if (plist-get context :direct) 2 1)
             (lambda (rev)
               (concione--describe
                context url rev verb
@@ -405,7 +430,7 @@ on BRANCH meanwhile."
     (lambda (k)
       (pcase (cdr (assoc object (plist-get context :objects)))
         ('nil (concione-fail (format "%s: not in the catalog" object) 2))
-        (url (concione--commit object url branch
+        (url (concione--commit object url branch 1
                                (lambda (rev) (concione--then context (list 'pin object branch) 'answered rev k))))))))
 
 (defconst concione--verbs-of-system
@@ -434,7 +459,7 @@ at which AT is now; one whose description this gateway does not speak to is
       ('nil (concione-fail (format "%s: not in the catalog" object) 2))
       (url
        (concione--commit
-        object url at
+        object url at 2
         (lambda (rev)
           (list (sinopia-effect-ask
                  (concione--quiet `("nix" "eval" "--json" "--impure" ,(concat (concione--at-url url rev) "#apps")
