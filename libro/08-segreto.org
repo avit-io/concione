@@ -49,8 +49,8 @@ standard. Uno per verbo, e di un tipo di stringhe.
 #+end_src
 
 #+RESULTS:
-: ("(step (shop/login (to . \"registry.example\")) (answered (secret shop/login)))
-: (step (shop/publish (image . \"shop:1\") (access secret shop/login)) (answered \"registry.example/shop:1\"))
+: ("(step (shop/login (to . \"registry.example\")) (at \"0000000000000000000000000000000000000000\") (answered (secret shop/login)))
+: (step (shop/publish (image . \"shop:1\") (access secret shop/login)) (at \"0000000000000000000000000000000000000000\") (answered \"registry.example/shop:1\"))
 : (done \"registry.example/shop:1\")
 : " "" 0)
 

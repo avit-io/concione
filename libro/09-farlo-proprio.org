@@ -76,7 +76,7 @@ fatti di valori. Nessun flake, nessuna rete.
 #+end_src
 
 #+RESULTS:
-: ("(step (shop/version (env . \"prod\")) (answered \"1.0\"))
+: ("(step (shop/version (env . \"prod\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
 : (done \"v1.0\")
 : " "" 0)
 

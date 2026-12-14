@@ -64,9 +64,9 @@ chiama per nome, con le sue parole per nome: =(ship (service . "shop")
 
 #+RESULTS:
 : ("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
-: (step (shop/version (at . \"0000000000000000000000000000000000000000\") (env . \"prod\")) (answered \"1.0\"))
+: (step (shop/version (env . \"prod\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
 : (step (confirm \"build 1.0?\") (answered t))
-: (step (shop/build (at . \"0000000000000000000000000000000000000000\") (version . \"1.0\")) (answered \"shop:1.0\"))
+: (step (shop/build (version . \"1.0\")) (at \"0000000000000000000000000000000000000000\") (answered \"shop:1.0\"))
 : (done \"shop:1.0\")
 : " "" 0)
 
@@ -80,7 +80,7 @@ dire di sì, e finché non lo dice la chiamata è sbagliata: codice 2.
 
 #+RESULTS:
 : ("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
-: (step (shop/version (at . \"0000000000000000000000000000000000000000\") (env . \"prod\")) (answered \"1.0\"))
+: (step (shop/version (env . \"prod\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
 : " "build 1.0?: again with --yes, or try with --dry-run
 : " 2)
 

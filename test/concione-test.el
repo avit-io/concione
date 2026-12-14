@@ -60,7 +60,7 @@ The standard input holds TOKEN, and git says the commit abc."
   (let ((plan (concione-ask (sinopia-effect-input (sinopia-secret "s" "TOKEN") '("kubectl" "get" "x" "y" "z"))
                             (lambda (_) nil))))
     (should (equal (seq-take (sinopia-effect-denote plan) 3)
-                   '("" "[ERROR] kubectl get x y: the command does not start: (no-answer (\"kubectl\" \"get\" \"x\" \"y\" \"z\"))\n" 1)))))
+                   '("" "kubectl get x y: the command does not start: (no-answer (\"kubectl\" \"get\" \"x\" \"y\" \"z\"))\n" 1)))))
 
 ;;;; Types
 
@@ -106,7 +106,7 @@ It prints the pairs it is given."
   (let ((call (lambda (&rest argv) (apply #'concione-test--typed concione-test--deploy argv)))
         (what (format "what=(commit %S)" concione-test--commit)))
     (should (equal (funcall call "env=production" what "replicas=3")
-                   '("" "deploy: env=production is not environment\n" 2)))
+                   '("" "deploy: env=production is not environment: one of (staging) (prod)\n" 2)))
     (should (equal (nth 2 (funcall call "env=prod" "what=(commit \"xyz\")" "replicas=3")) 2))
     (should (equal (nth 2 (funcall call "env=prod" "what=main" "replicas=3")) 2))
     (should (equal (nth 2 (funcall call "env=prod" what "replicas=-1")) 2))
@@ -117,7 +117,7 @@ It prints the pairs it is given."
     ;; A secret is of its type too, and its value is not said.
     (let ((process-environment (cons "CONCIONE_TEST_TOKEN=hunter2" process-environment)))
       (should (equal (funcall call "env=prod" what "replicas=3")
-                     '("" "deploy: access is not token (on the standard input)\n" 2))))))
+                     '("" "deploy: access is not token (on the standard input): (seq \"tok-\" (+ alnum))\n" 2))))))
 
 (ert-deftest concione-a-verb-says-the-types-it-uses ()
   (let ((interface (car (read-from-string (car (concione-test--typed concione-test--deploy "describe"))))))
@@ -130,7 +130,7 @@ It prints the pairs it is given."
 
 (ert-deftest concione-a-type-that-is-not-known-is-the-verb-that-is-wrong ()
   (let ((moon '(:name "deploy" :interface "1.0" :autonomy read :asks ((env moon)))))
-    (should (equal (concione-test--typed moon "env=x") '("" "[ERROR] deploy: moon is not declared\n" 1)))
+    (should (equal (concione-test--typed moon "env=x") '("" "deploy: moon is not declared\n" 1)))
     (should (equal (nth 2 (concione-test--typed moon "describe")) 0)))
   (should (equal (cdr (concione-test--typed '(:name "deploy" :interface "1.0" :autonomy read
                                              :asks ((access environment :secret t)))
@@ -138,7 +138,7 @@ It prints the pairs it is given."
                  '("" 0)))
   (should (equal (nth 1 (concione-test--typed '(:name "deploy" :interface "1.0" :autonomy read
                                               :asks ((access environment :secret t)))))
-                 "[ERROR] deploy: the secret access is not of a type of strings\n"))
+                 "deploy: the secret access is not of a type of strings\n"))
   (should (concione-type-wrong '(bad) '((bad :string (moon)))))
   (should (concione-type-wrong '(bad) '((bad ("x")))))
   (should-not (concione-type-wrong '(target) concione-test--types)))
@@ -259,8 +259,14 @@ each of CALLS is (WORDS . ANSWER)."
               calls))))
 
 (defun concione-test--step (message answer)
-  "The line that says the step of MESSAGE, with ANSWER."
-  (format "%S\n" (list 'step message answer)))
+  "The line that says the step of MESSAGE, with ANSWER.
+A message to a verb says the commit it was at, not among its words: the one
+of `concione-test--object' for its `at'."
+  (format "%S\n"
+          (if (string-search "/" (symbol-name (car message)))
+              (list 'step (cons (car message) (assq-delete-all 'at (copy-alist (cdr message))))
+                    (list 'at (concione-test--rev-of (alist-get 'at (cdr message)))) answer)
+            (list 'step message answer))))
 
 (defun concione-test--receive (text commands &optional argv env files)
   "What concione gives for TEXT, with the object shop and the compositions: (OUT ERR CODE).
@@ -311,13 +317,13 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                                                                  `(() . (ok ,printed)))))))
     ;; A string with newlines comes as one line, and goes out as one line: it reads back.
     (should (equal (funcall answer "\"a\\nb\"\n")
-                   (list "(step (shop/config) (answered \"a\\nb\"))\n" "" 0)))
-    (should (equal (read (car (funcall answer "\"a\\nb\"\n"))) '(step (shop/config) (answered "a\nb"))))
+                   (list (format "(step (shop/config) (at %S) (answered \"a\\nb\"))\n" (concione-test--rev-of nil)) "" 0)))
+    (should (equal (car (last (read (car (funcall answer "\"a\\nb\"\n"))))) '(answered "a\nb")))
     ;; Text that is not one value is not an answer.
     (should (equal (funcall answer "one\ntwo\n")
-                   '("" "[ERROR] shop/config did not give one value\n" 1)))
+                   '("" "shop/config: did not give one value\n" 1)))
     (should (equal (funcall answer "")
-                   '("" "[ERROR] shop/config did not give one value\n" 1)))))
+                   '("" "shop/config: did not give one value\n" 1)))))
 
 (ert-deftest concione-what-the-verb-refuses-is-passed-on-with-its-code ()
   (should (equal (concione-test--receive
@@ -461,7 +467,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
     (should (equal (funcall count "7\n")
                    (list (concione-test--step '(shop/count) '(answered 7)) "" 0)))
     (should (equal (funcall count "seven\n")
-                   '("" "[ERROR] shop/count did not give one value of nat\n" 1)))))
+                   '("" "shop/count: did not give one value of nat\n" 1)))))
 
 (ert-deftest concione-dry-a-wait-is-said-and-not-waited ()
   (should (equal (car (concione-test--receive
@@ -519,7 +525,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                   "(bump (service . \"shop\"))"
                   (concione-test--object nil "version" '(:autonomy read) '(("env=staging") . (ok "\"1.0\"\n"))))
                  (list (concione-test--step '(shop/version (env . "staging")) '(answered "1.0"))
-                       "[ERROR] after shop/version: Wrong type argument: number-or-marker-p, \"1.0\"\n"
+                       "after shop/version: Wrong type argument: number-or-marker-p, \"1.0\"\n"
                        1))))
 
 (ert-deftest concione-the-words-after-optional-may-be-left-out ()
@@ -545,7 +551,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
 (ert-deftest concione-at-is-a-text ()
   "A value is a text or a secret: t is neither, and nothing else is looked at."
   (should (equal (concione-test--receive "(shop/version (at . t) (env . \"staging\"))" nil)
-                 '("" "not a message: (not-pairs ((at . t) (env . \"staging\")))\n" 2))))
+                 '("" "shop/version: the words are not (WORD . \"TEXT\"): ((at . t) (env . \"staging\"))\n" 2))))
 
 (ert-deftest concione-an-address-with-a-query-keeps-it ()
   (should (equal (concione--at-url "git+ssh://h/shop?dir=svc" "main") "git+ssh://h/shop?dir=svc&ref=main"))
@@ -568,7 +574,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                                       "--")
                                      . (ok "\"2.0\"\n")))))
                            3)
-                 (list (concione-test--step '(sub/version (at . "main")) '(answered "2.0")) "" 0))))
+                 (list (format "%S\n" `(step (sub/version) (at ,concione-test--rev) (answered "2.0"))) "" 0))))
 
 ;;;; One commit, and what is said of it
 
@@ -620,10 +626,10 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                  (concione-test--object nil "version" interface '(("env=staging") . (ok "\"1.0\"\n"))))))
     (should (equal (concione-test--receive "(shop/version (env . \"staging\"))"
                                            (funcall world '(:interface "2.0" :autonomy read)))
-                   '("" "[ERROR] shop/version speaks interface \"2.0\", and this gateway 1\n" 1)))
+                   '("" "shop/version: speaks interface \"2.0\", and this gateway 1\n" 1)))
     (should (equal (concione-test--receive "(shop/version (env . \"staging\"))"
                                            (funcall world '(:autonomy reads)))
-                   '("" "[ERROR] shop/version says autonomy reads: read or write\n" 1)))
+                   '("" "shop/version: says autonomy reads: read or write\n" 1)))
     (should (equal (nth 2 (concione-test--receive "(shop/version (env . \"staging\"))"
                                                   (funcall world '(:interface "1.3" :autonomy read))))
                    0))))
@@ -642,7 +648,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                                       '(("version=1") . (ok ""))
                                       '(("version=1" "--predict") . (ok "")))))
     (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build)
-                   '("" "[ERROR] shop/build did not give one value\n" 1)))
+                   '("" "shop/build: did not give one value\n" 1)))
     (should (equal (nth 2 (concione-test--receive "(shop/build (version . \"1\"))" build '("--dry-run")))
                    1))))
 

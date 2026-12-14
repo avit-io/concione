@@ -121,6 +121,15 @@ A constructor without fields may be its tag alone: it becomes (TAG)."
                      (`(ok ,argument) (fields (cdr fields) (cdr arguments) (cons argument done)))
                      (_ (sinopia-err name)))))))))))
 
+(defun concione-type-shape (name types)
+  "How a value of the type NAME of TYPES is made, to say to who gave another.
+A text that begins with \": \", or empty for a string, which any text is."
+  (let ((declaration (assq name types)))
+    (cond ((eq name 'nat) ": digits")
+          ((concione-type--string-p declaration) (format ": %S" (nth 2 declaration)))
+          (declaration (concat ": one of " (mapconcat #'prin1-to-string (cdr declaration) " ")))
+          (t ""))))
+
 (defun concione-type-read (name types text)
   "The value of the type NAME of TYPES that TEXT says, as a result.
 TEXT is from the command line.

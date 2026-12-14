@@ -79,7 +79,7 @@ command fed with a secret is said by its words only."
                 (pcase answer
                   (`(ok ,text) (funcall k (string-trim text)))
                   (`(err ,reason)
-                   (concione-fail (format "[ERROR] %s: %s"
+                   (concione-fail (format "%s: %s"
                                           (sinopia-codec-show sinopia-argv
                                                               (seq-take (pcase argv
                                                                           (`(input ,_ ,words) words)
@@ -169,8 +169,9 @@ or not of its type, the call is wrong."
                 ((and `(ok ,text)
                       (guard (eq (car (concione-type-read (concione-verb-word-type asked) types text)) 'err)))
                  ;; Its value is not said: it is a secret.
-                 (concione-fail (format "%s: %s is not %s (on the standard input)" (plist-get verb :name)
-                                        word (concione-verb-word-type asked))
+                 (concione-fail (format "%s: %s is not %s (on the standard input)%s" (plist-get verb :name)
+                                        word (concione-verb-word-type asked)
+                                        (concione-type-shape (concione-verb-word-type asked) types))
                                 2))
                 ((and `(ok ,text) (guard (not (string-empty-p text))))
                  (funcall k (cons (cons word (sinopia-secret (symbol-name word) text)) pairs)))
@@ -197,13 +198,15 @@ gives the plan.  A verb of `read' is held to reading."
      ((equal arguments '("describe"))
       (list (sinopia-effect-out (concione-line (concione-verb-describe verb types)))))
      ((concione-verb--wrong verb types)
-      (concione-fail (format "[ERROR] %s: %s" (plist-get verb :name) (concione-verb--wrong verb types))))
+      (concione-fail (format "%s: %s" (plist-get verb :name) (concione-verb--wrong verb types))))
      (t
       (pcase-exhaustive (pcase (concione-verb--pairs verb arguments)
                           (`(ok ,pairs) (concione-verb--typed verb types pairs))
                           (wrong wrong))
         (`(err (not-of-type ,word ,text ,type))
-         (concione-fail (format "%s: %s=%s is not %s" (plist-get verb :name) word text type) 2))
+         (concione-fail (format "%s: %s=%s is not %s%s" (plist-get verb :name) word text type
+                                (concione-type-shape type types))
+                        2))
         (`(err (,why ,what))
          (concione-fail (format "%s: %s %s (asks: %s)" (plist-get verb :name) why what
                                 (mapconcat (lambda (word) (symbol-name (car word)))
@@ -233,7 +236,7 @@ CONCIONE_VERB is set by the app of the flake, not by who calls it."
                                (concione-get "CONCIONE_VERB" (sinopia-script-input-env input))))
                       verbs)
        (`(,verb . ,function) (concione-verb-plan verb function input types))
-       (_ (concione-fail "CONCIONE_VERB names no verb that is here" 2))))))
+       (_ (concione-fail "CONCIONE_VERB: names no verb that is here" 2))))))
 
 (provide 'concione-verb)
 ;;; concione-verb.el ends here

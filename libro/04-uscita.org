@@ -24,6 +24,11 @@ Un verbo dà /un/ valore. Il gateway dà un passo per messaggio, e per
 ultimo il valore della composizione. Chi fallisce non dà niente: lo
 dicono il codice e il racconto.
 
+Un errore, del gateway o di un verbo, è una riga sola, =CHI: CHE COSA=:
+=CHI= è ciò di cui si parla, un oggetto, un verbo, una composizione;
+=CHE COSA= è ciò che non va. Quanto sia grave lo dice il codice, non la
+riga.
+
 * Il racconto
 
 Ciò che i comandi di un verbo stampano mentre lavorano, una compilazione,
@@ -49,7 +54,7 @@ e dà un numero.
 #+end_src
 
 #+RESULTS:
-: ("(step (shop/build (version . \"1.0\")) (answered \"shop:1.0\"))
+: ("(step (shop/build (version . \"1.0\")) (at \"0000000000000000000000000000000000000000\") (answered \"shop:1.0\"))
 : " "" 0)
 
 Se fallisce, l'uscita resta vuota: ciò che è successo è nel racconto, e il
@@ -74,7 +79,7 @@ e il passo ha il numero, non il testo.
 #+end_src
 
 #+RESULTS:
-: (step (shop/count) (answered 7))
+: (step (shop/count) (at "0000000000000000000000000000000000000000") (answered 7))
 
 Un verbo che dà qualcosa che non è del suo tipo, o che non dà un valore
 solo, non ha risposto: il giro finisce con 1. Ciò che ha stampato non si
@@ -87,7 +92,7 @@ ripete, perché potrebbe essere un segreto.
 #+end_src
 
 #+RESULTS:
-: ("" "[ERROR] shop/count did not give one value of nat
+: ("" "shop/count: did not give one value of nat
 : " 1)
 
 * Perché così
