@@ -3,8 +3,8 @@
 EMACS   ?= emacs
 # Sinopia: a clone beside this one, or SINOPIA=… its lisp/.
 SINOPIA ?= ../sinopia/lisp
-# Ocra's palette is a data file of bottega: a clone beside this one, or OCRA=… its lisp/.
-OCRA    ?= ../bottega/lisp
+# Ocra (avit-io/ocra): a clone beside this one, or OCRA=… its lisp/.
+OCRA    ?= ../ocra/lisp
 
 .PHONY: test compile libro site
 
@@ -23,9 +23,9 @@ libro:
 	$(EMACS) --batch -Q -L $(SINOPIA) -L lisp -l tools/libro.el -f concione-libro-update
 
 # The site, in _build/concione: the book, a page a chapter, with Org's own HTML export
-# (tools/sito.el), in the colours of Ocra, which bottega writes.
+# (tools/sito.el), in the colours of Ocra, which ocra writes.
 site:
 	mkdir -p _build/concione
-	$(EMACS) --batch -Q -L $(OCRA) -l bottega-ocra -f bottega-ocra-batch css > _build/concione/ocra.css
+	$(EMACS) --batch -Q -L $(OCRA) -l ocra -f ocra-batch css > _build/concione/ocra.css
 	$(EMACS) --batch -Q -l tools/sito.el -f concione-sito-build
 	@echo "Open _build/concione/index.html"
