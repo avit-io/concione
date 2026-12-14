@@ -758,6 +758,11 @@ writes them back after a change."
                                       '(:commands ((("nix" "eval") . (err (exit 1 "" "no\n"))))))
                    '("" "no\nnix eval: it exits with 1\n" 1)))))
 
+(ert-deftest concione-name-is-what-was-on-the-command-line ()
+  (should (equal (concione-name '(dev)) "dev"))
+  (should-error (concione-name '(branch "main")))
+  (should-error (concione-name "dev")))
+
 (ert-deftest concione-a-command-that-fails-is-given-to-the-verb-or-ends-it ()
   (let ((run (lambda (plan) (seq-take (sinopia-effect-denote plan '(:commands ((("false") . (err (exit 3 "o" "e\n")))))) 3))))
     (should (equal (funcall run (concione-ask '("false") #'concione-give)) '("" "e\nfalse: it exits with 3\n" 1)))

@@ -34,7 +34,7 @@ Uno script di verbi scrive Emacs Lisp e queste funzioni, e nient'altro:
 #+end_src
 
 #+RESULTS:
-: (concione-verb-main concione-give concione-fail concione-say concione-ask concione-run concione-live concione-read concione-write concione-input concione-told concione-env concione-get concione-why concione-verb-try concione-verb-files concione-verb-load)
+: (concione-verb-main concione-give concione-fail concione-say concione-ask concione-run concione-live concione-read concione-write concione-input concione-told concione-name concione-env concione-get concione-why concione-verb-try concione-verb-files concione-verb-load)
 
 | funzione                                   | che cosa fa                                             |
 |--------------------------------------------+---------------------------------------------------------|
@@ -46,6 +46,7 @@ Uno script di verbi scrive Emacs Lisp e queste funzioni, e nient'altro:
 | =concione-input=                           | un comando col segreto sull'ingresso                    |
 | =concione-told=                            | un comando, e che cosa racconta mentre va               |
 | =concione-env=, =concione-get=             | una variabile dell'ingresso; di una lista               |
+| =concione-name=                            | il nome di un valore di una somma: =(dev)= è ="dev"=     |
 | =concione-why=                             | perché un comando non ha risposto, in una riga          |
 | =concione-verb-try=, =concione-verb-files=, =concione-verb-load= | per i test: un verbo in un mondo di valori; i file dopo; lo script |
 
