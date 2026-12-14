@@ -89,7 +89,8 @@ E il messaggio:
 
 #+RESULTS:
 : ("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: " "" 0)
+: " "shop/version (env . \"staging\") @0000000 → \"1.0\"
+: " 0)
 
 Ciò che esce è una lista di tre: l'uscita standard, l'errore standard e
 il codice. Il capitolo 4 dice perché proprio così.

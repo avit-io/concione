@@ -60,12 +60,18 @@ chiama per nome, con le sue parole per nome: =(ship (service . "shop")
 #+end_src
 
 #+RESULTS:
-: ("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
-: (step (shop/version (env . \"prod\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: (step (shop/build (version . \"1.0\")) (at \"0000000000000000000000000000000000000000\") (answered \"shop:1.0\"))
-: (done \"shop:1.0\")
-: " "" 0)
-
+#+begin_example
+("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
+(step (shop/version (env . \"prod\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+(step (shop/build (version . \"1.0\")) (at \"0000000000000000000000000000000000000000\") (answered \"shop:1.0\"))
+(done \"shop:1.0\")
+" "ship (service . \"shop\") (env . \"prod\")
+├─ pin \"shop\" \"main\" → \"0000000000000000000000000000000000000000\"
+├─ shop/version (env . \"prod\") @0000000 → \"1.0\"
+├─ shop/build (version . \"1.0\") @0000000 → \"shop:1.0\"
+└─ done \"shop:1.0\"
+" 0)
+#+end_example
 Se un passo che cambia il mondo si fa non lo dice la composizione: lo
 dice chi chiama. Senza =--yes= il giro si ferma prima di costruire
 (capitolo 5). Con =--confirm= chiede, a ogni passo che cambia il mondo,
@@ -81,7 +87,10 @@ giro, codice 2.
 #+RESULTS:
 : ("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
 : (step (shop/version (env . \"prod\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: " "(shop/build (version . \"1.0\")) at 0000000000000000000000000000000000000000: change the world? [y/N] shop/build: not confirmed
+: " "ship (service . \"shop\") (env . \"prod\")
+: ├─ pin \"shop\" \"main\" → \"0000000000000000000000000000000000000000\"
+: ├─ shop/version (env . \"prod\") @0000000 → \"1.0\"
+: (shop/build (version . \"1.0\")) at 0000000000000000000000000000000000000000: change the world? [y/N] shop/build: not confirmed
 : " 2)
 
 * Le parole
@@ -101,8 +110,12 @@ non è una coppia, si scrive =(service . "shop")=.
 
 #+RESULTS:
 : (("(done \"hello shop\")
-: " "" 0) ("(done \"ciao shop\")
-: " "" 0) ("" "greet: asks no moon; asks name [greeting]
+: " "greet (name . \"shop\")
+: └─ done \"hello shop\"
+: " 0) ("(done \"ciao shop\")
+: " "greet (name . \"shop\") (greeting . \"ciao\")
+: └─ done \"ciao shop\"
+: " 0) ("" "greet: asks no moon; asks name [greeting]
 : " 2))
 
 * Dove stanno

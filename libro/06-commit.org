@@ -31,8 +31,10 @@ fra le parole: al suo posto c'è il commit in cui si è risolta.
 
 #+RESULTS:
 : (("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: " "" 0) ("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: " "" 0))
+: " "shop/version (env . \"staging\") @0000000 → \"1.0\"
+: " 0) ("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+: " "shop/version (env . \"staging\") @0000000 → \"1.0\"
+: " 0))
 
 Il verbo non vede =at=: lo vede l'indirizzo del flake, che diventa
 =...?rev=COMMIT#version=. Così il giro, riletto, dice di ogni risposta a
@@ -59,11 +61,17 @@ commit, lo si ferma una volta con =pin= e si passa =at= a ciascuno.
 #+end_src
 
 #+RESULTS:
-: ("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
-: (step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: (step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: (done (\"1.0\" \"1.0\"))
-: " "" 0)
-
+#+begin_example
+("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
+(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+(done (\"1.0\" \"1.0\"))
+" "twice (service . \"shop\")
+├─ pin \"shop\" \"main\" → \"0000000000000000000000000000000000000000\"
+├─ shop/version (env . \"staging\") @0000000 → \"1.0\"
+├─ shop/version (env . \"staging\") @0000000 → \"1.0\"
+└─ done (\"1.0\" \"1.0\")
+" 0)
+#+end_example
 Nel mondo di valori del libro ogni ramo è allo stesso commit,
 =concione-world-rev=; nel mondo vero lo dice =nix flake metadata=.

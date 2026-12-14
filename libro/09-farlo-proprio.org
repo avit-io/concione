@@ -83,7 +83,10 @@ fatti di valori. Nessun flake, nessuna rete.
 #+RESULTS:
 : ("(step (shop/version (env . \"prod\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
 : (done \"v1.0\")
-: " "" 0)
+: " "release (service . \"shop\")
+: ├─ shop/version (env . \"prod\") @0000000 → \"1.0\"
+: └─ done \"v1.0\"
+: " 0)
 
 * Che cosa resta fuori
 
