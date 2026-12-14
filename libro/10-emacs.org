@@ -9,7 +9,7 @@ messaggi, scritti come sulla riga di comando. =C-c C-c= li manda al
 =lib.concione=, e scrive sotto ciò che dà.
 
 #+begin_src concione :eval no
-(shop/version (env . "staging"))
+(shop/version (at . "main") (env . "staging"))
 #+end_src
 
 Sotto il blocco va l'uscita standard, cioè i passi: valori, da rileggere

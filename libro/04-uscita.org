@@ -50,7 +50,7 @@ e dà un numero.
    '((:name "count" :autonomy read :gives nat)
      (() . 7))))
 
-(concione-world "(shop/build (version . \"1.0\"))" :objects (list shop) :options '("--yes"))
+(concione-world "(shop/build (at . \"main\") (version . \"1.0\"))" :objects (list shop) :options '("--yes"))
 #+end_src
 
 #+RESULTS:
@@ -61,7 +61,7 @@ Se fallisce, l'uscita resta vuota: ciò che è successo è nel racconto, e il
 codice dice com'è finita.
 
 #+begin_src emacs-lisp
-(concione-world "(shop/build (version . \"2.0\"))" :objects (list shop) :options '("--yes"))
+(concione-world "(shop/build (at . \"main\") (version . \"2.0\"))" :objects (list shop) :options '("--yes"))
 #+end_src
 
 #+RESULTS:
@@ -75,7 +75,7 @@ codice dice com'è finita.
 e il passo ha il numero, non il testo.
 
 #+begin_src emacs-lisp
-(car (read-from-string (car (concione-world "(shop/count)" :objects (list shop)))))
+(car (read-from-string (car (concione-world "(shop/count (at . \"main\"))" :objects (list shop)))))
 #+end_src
 
 #+RESULTS:
@@ -88,7 +88,7 @@ ripete, perché potrebbe essere un segreto.
 #+begin_src emacs-lisp
 (let ((liar (concione-world-object
              "shop" '((:name "count" :autonomy read :gives nat) (() . "seven")))))
-  (concione-world "(shop/count)" :objects (list liar)))
+  (concione-world "(shop/count (at . \"main\"))" :objects (list liar)))
 #+end_src
 
 #+RESULTS:

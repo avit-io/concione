@@ -8,8 +8,8 @@ secco, e una scrittura si legge come la sua previsione.
 
 ```sh
 concione '(catalog)'                                       # che cosa c'è
-concione '(verbs shop)'                                    # i verbi di un oggetto, e che cosa dicono di sé
-concione '(shop/version (env . "staging"))'                # un verbo di un oggetto
+concione '(verbs shop (at . "main"))'                      # i verbi di un oggetto, e che cosa dicono di sé
+concione '(shop/version (at . "main") (env . "staging"))' # un verbo di un oggetto
 concione --dry-run '(ship (service . "shop") (env . "prod"))'  # una composizione, a secco
 ```
 
@@ -86,7 +86,7 @@ apps.x86_64-linux = concione.lib.verbs pkgs {
 };
 ```
 
-Il gateway chiede ogni verbo a un solo commit: un ramo, o il ramo del flake, diventa prima
+Il gateway chiede ogni verbo a un solo commit: un ramo o un tag diventa prima
 un commit, e `describe` e la chiamata girano lì. A secco, anche un verbo che legge è chiamato
 con `--dry-run`: legge come sempre, e se non è ciò che dice, dice che cosa cambierebbe invece
 di cambiarlo.
@@ -103,7 +103,7 @@ oggetti li riceve, come ogni funzione, e fa i suoi passi con `concione-plan`, ch
 (require 'concione)
 (defun shop-lib-version (send service)
   (concione-plan
-    (use version (funcall send service 'version :env "staging"))
+    (use version (funcall send service 'version :at "main" :env "staging"))
     (done (concat "v" version))))
 
 ;; compositions.el

@@ -7,7 +7,7 @@ Un messaggio è una lista di Lisp: a chi va, e le sue parole, ciascuna
 una coppia.
 
 #+begin_src lisp-data :eval no
-(shop/version (env . "staging"))
+(shop/version (at . "main") (env . "staging"))
 #+end_src
 
 =shop= è un oggetto, =version= uno dei suoi verbi, =env= una parola e
@@ -28,12 +28,12 @@ Un testo può portarne più d'uno, in ordine; dopo l'ultimo solo spazi e
 commenti. Ciò che non si legge è un errore, e dice da dove:
 
 #+begin_src emacs-lisp
-(list (concione-messages "(catalog) ; che cosa c'è\n(verbs shop)")
+(list (concione-messages "(catalog) ; che cosa c'è\n(verbs shop (at . \"main\"))")
       (concione-messages "(shop/version (env . \"staging\")"))
 #+end_src
 
 #+RESULTS:
-: ((ok ((catalog) (verbs shop))) (err "(shop/version (env . \"staging\")"))
+: ((ok ((catalog) (verbs shop (at . "main")))) (err "(shop/version (env . \"staging\")"))
 
 * A chi va
 
@@ -41,10 +41,16 @@ Un messaggio ha quattro forme, e il gateway sa sempre a chi va:
 
 | messaggio                      | va a                                            |
 |--------------------------------+-------------------------------------------------|
-| =(OGGETTO/VERBO (PAROLA . VALORE)...)= | il verbo di quell'oggetto, nel suo flake |
+| =(OGGETTO/VERBO (at . RIF) (PAROLA . VALORE)...)= | il verbo di quell'oggetto, nel suo flake a RIF |
 | =(COMPOSIZIONE (PAROLA . VALORE)...)=  | una composizione (capitolo 7)           |
 | =(catalog)=                    | che cosa c'è: oggetti e composizioni            |
-| =(verbs OGGETTO)=              | i verbi di un oggetto, e che cosa dicono di sé  |
+| =(verbs OGGETTO (at . RIF))=   | i verbi di un oggetto a RIF, e che cosa dicono di sé |
+
+RIF è un ramo, un tag o un commit, e si dice sempre: nessun ramo è dato per
+scontato. Un messaggio a un oggetto senza =at= è sbagliato, codice 2, e il
+messaggio d'errore dice la forma giusta. Una composizione con un =send=
+senza =:at= è rifiutata quando si legge il suo file, prima di fare
+qualunque cosa.
 
 Gli esempi del libro parlano a un oggetto fatto di valori, =shop=, che
 ha un verbo: =version=, che per =staging= dà ="1.0"=.
@@ -64,11 +70,11 @@ ha un verbo: =version=, che per =staging= dà ="1.0"=.
 : ("(object shop \"git+file:///shop\")
 : " "" 0)
 
-Che cosa sa fare =shop= lo dice lui: =(verbs shop)= chiede al suo flake
+Che cosa sa fare =shop= lo dice lui: =(verbs shop (at . "main"))= chiede al suo flake
 quali app sono verbi, e a ciascuno che cosa dice di sé.
 
 #+begin_src emacs-lisp
-(concione-world "(verbs shop)" :objects (list shop))
+(concione-world "(verbs shop (at . \"main\"))" :objects (list shop))
 #+end_src
 
 #+RESULTS:
@@ -78,7 +84,7 @@ quali app sono verbi, e a ciascuno che cosa dice di sé.
 E il messaggio:
 
 #+begin_src emacs-lisp
-(concione-world "(shop/version (env . \"staging\"))" :objects (list shop))
+(concione-world "(shop/version (at . \"main\") (env . \"staging\"))" :objects (list shop))
 #+end_src
 
 #+RESULTS:

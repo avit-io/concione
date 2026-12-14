@@ -10,11 +10,11 @@ dice di sé (=describe=) sia la chiamata. Ciò che il verbo ha detto di sé è
 ciò che gira.
 
 Il passo lo dice: dopo il messaggio, =(at COMMIT)=, il commit a cui
-l'oggetto ha risposto. Sempre, anche quando il messaggio non ne nomina
-uno: è il commit del ramo del flake in quel momento.
+l'oggetto ha risposto. Sempre, anche quando il messaggio nomina un ramo:
+è il commit di quel ramo in quel momento.
 
-Un messaggio può sceglierlo con la coppia =at=: un commit, un ramo o un
-tag. Non è una parola del verbo ma della chiamata, e nel passo non sta
+Il messaggio lo sceglie sempre, con la coppia =at=: un commit, un ramo o
+un tag. Non è una parola del verbo ma della chiamata, e nel passo non sta
 fra le parole: al suo posto c'è il commit in cui si è risolta.
 
 #+begin_src emacs-lisp
@@ -25,7 +25,7 @@ fra le parole: al suo posto c'è il commit in cui si è risolta.
       :asks ((env string :doc "l'ambiente")))
      (("env=staging") . "1.0"))))
 
-(list (concione-world "(shop/version (env . \"staging\"))" :objects (list shop))
+(list (concione-world "(shop/version (at . \"main\") (env . \"staging\"))" :objects (list shop))
       (concione-world "(shop/version (at . \"main\") (env . \"staging\"))" :objects (list shop)))
 #+end_src
 

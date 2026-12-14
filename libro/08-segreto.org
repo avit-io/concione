@@ -44,8 +44,8 @@ standard. Uno per verbo, e di un tipo di stringhe.
                 "(defun publish-there (service)
                    \"Enter the registry, and publish there.\"
                    (plan
-                     (use access (send service 'login :to \"registry.example\"))
-                     (send service 'publish :image \"shop:1\" :access access)))")
+                     (use access (send service 'login :at \"main\" :to \"registry.example\"))
+                     (send service 'publish :at \"main\" :image \"shop:1\" :access access)))")
 #+end_src
 
 #+RESULTS:

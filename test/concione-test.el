@@ -184,13 +184,13 @@ It prints the pairs it is given."
 (defun rebuild (service)
   \"Build, and ask the version again.\"
   (plan
-    (use _ (send service 'build :version \"1.0\"))
-    (send service 'version :env \"staging\")))
+    (use _ (send service 'build :at \"main\" :version \"1.0\"))
+    (send service 'version :at \"main\" :env \"staging\")))
 
 (defun settled (service tries)
   \"Ask the version until it is 1.0, TRIES times at most.\"
   (plan
-    (use version (send service 'version :env \"staging\"))
+    (use version (send service 'version :at \"main\" :env \"staging\"))
     (use _       (wait 30))
     (cond ((equal version \"1.0\") (done version))
           ((equal tries \"1\") (fail \"it does not come\"))
@@ -199,8 +199,8 @@ It prints the pairs it is given."
 (defun publish-there (service)
   \"Enter the registry, and publish there.\"
   (plan
-    (use access (send service 'login :to \"registry.example/shop\"))
-    (send service 'publish :image \"shop:1\" :to \"registry.example/shop:1\" :access access)))
+    (use access (send service 'login :at \"main\" :to \"registry.example/shop\"))
+    (send service 'publish :at \"main\" :image \"shop:1\" :to \"registry.example/shop:1\" :access access)))
 
 (defun moor (env)
   \"Moor.\"
@@ -211,7 +211,7 @@ It prints the pairs it is given."
 (defun bump (service)
   \"Add one to the version: a slip that comes after the first message.\"
   (plan
-    (use version (send service 'version :env \"staging\"))
+    (use version (send service 'version :at \"main\" :env \"staging\"))
     (done (+ 1 version))))
 
 (defun twice (service)
@@ -223,7 +223,7 @@ It prints the pairs it is given."
 
 (defun aim (service)
   \"Ask the version at a target that is a value of a sum.\"
-  (plan (send service 'version :target '(commit \"0123\"))))
+  (plan (send service 'version :at \"main\" :target '(commit \"0123\"))))
 
 (defun greet (name &optional greeting)
   \"Greet NAME, with GREETING or hello.\"
@@ -236,13 +236,13 @@ It prints the pairs it is given."
 
 (defun concione-test--rev-of (at)
   "The commit at which AT of shop is: AT if it is one, else one made of its name."
-  (if (and at (string-match-p "\\`[0-9a-f]\\{40\\}\\'" at)) at (secure-hash 'sha1 (format "%s" at))))
+  (if (and at (string-match-p "\\`[0-9a-f]\\{40\\}\\'" at)) at (secure-hash 'sha1 (or at "main"))))
 
 (defun concione-test--library-version (send service)
   "The steps of a library: the version of SERVICE, asked with SEND.
 A library has not the four of the compositions: it is given them."
   (concione-plan
-    (use version (funcall send service 'version :env "staging"))
+    (use version (funcall send service 'version :at "main" :env "staging"))
     (done (concat "v" version))))
 
 (defun concione-test--object (at verb interface &rest calls)
@@ -254,7 +254,7 @@ each of CALLS is (WORDS . ANSWER)."
     (append
      (unless (equal rev at)
        `((("nix" "flake" "metadata" "--refresh" "--json"
-           ,(concat "git+ssh://git.example/shop" (if at (concat "?ref=" at) "")))
+           ,(concat "git+ssh://git.example/shop?ref=" (or at "main")))
           . (ok ,(format "{\"locked\":{\"rev\":%S}}" rev)))))
      `((("nix" "run" ,app "--" "describe")
         . (ok ,(format "%S\n" (append (list :name verb) interface '(:interface "1.0"))))))
@@ -286,7 +286,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
 
 (ert-deftest concione-a-reading-of-an-object-is-asked-of-its-flake ()
   (should (equal (concione-test--receive
-                  "(shop/version (env . \"staging\"))"
+                  "(shop/version (at . \"main\") (env . \"staging\"))"
                   (concione-test--object nil "version" '(:autonomy read)
                                          '(("env=staging") . (ok "\"1.0.7-staging.abcdef\"\n"))))
                  (list (concione-test--step '(shop/version (env . "staging")) '(answered "1.0.7-staging.abcdef"))
@@ -309,12 +309,12 @@ ARGV are the options of the call, ENV its environment, FILES more files."
   (let ((build (concione-test--object nil "build" '(:autonomy write)
                                       '(("version=1") . (ok "\"shop:1\"\n"))
                                       '(("version=1" "--predict") . (ok "\"shop:1\"\n")))))
-    (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build '("--yes"))
+    (should (equal (concione-test--receive "(shop/build (at . \"main\") (version . \"1\"))" build '("--yes"))
                    (list (concione-test--step '(shop/build (version . "1")) '(answered "shop:1")) "" 0)))
     ;; Without --yes it is not run at all.
-    (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build)
+    (should (equal (concione-test--receive "(shop/build (at . \"main\") (version . \"1\"))" build)
                    '("" "shop/build changes the world: again with --yes or --confirm, or try with --dry-run\n" 2)))
-    (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build '("--dry-run"))
+    (should (equal (concione-test--receive "(shop/build (at . \"main\") (version . \"1\"))" build '("--dry-run"))
                    (list (concione-test--step '(shop/build (version . "1")) '(predicted "shop:1")) "" 0)))))
 
 (ert-deftest concione-with-confirm-each-change-is-asked ()
@@ -324,7 +324,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                 '((:name "build" :autonomy write :gives string :asks ((version string :doc "v")))
                   (("version=1") . "shop:1"))))
          (call (lambda (options person)
-                 (concione-world "(shop/build (version . \"1\"))" :objects (list shop)
+                 (concione-world "(shop/build (at . \"main\") (version . \"1\"))" :objects (list shop)
                                  :options options :person person)))
          (asked (format "(shop/build (version . \"1\")) at %s: change the world? [y/N] "
                         concione-world-rev)))
@@ -340,7 +340,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
 
 (ert-deftest concione-a-verb-gives-one-value-and-a-string-on-one-line ()
   (let ((answer (lambda (printed)
-                  (concione-test--receive "(shop/config)"
+                  (concione-test--receive "(shop/config (at . \"main\"))"
                                           (concione-test--object nil "config" '(:autonomy read)
                                                                  `(() . (ok ,printed)))))))
     ;; A string with newlines comes as one line, and goes out as one line: it reads back.
@@ -355,7 +355,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
 
 (ert-deftest concione-what-the-verb-refuses-is-passed-on-with-its-code ()
   (should (equal (concione-test--receive
-                  "(shop/version (moon . \"full\"))"
+                  "(shop/version (at . \"main\") (moon . \"full\"))"
                   (concione-test--object nil "version" '(:autonomy read)
                                          '(("moon=full") . (err (exit 2 "" "version: unknown-word moon (asks: env)\n")))))
                  '("" "version: unknown-word moon (asks: env)\n" 2))))
@@ -363,7 +363,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
 (ert-deftest concione-a-wrong-message-is-2-and-nothing-is-evaluated ()
   (should (equal (nth 2 (concione-test--receive "(shop/version" nil)) 2))
   (should (equal (nth 2 (concione-test--receive "(moon/version (env . \"staging\"))" nil)) 2))
-  (should (equal (nth 2 (concione-test--receive "(shop/version (env . (kill-emacs 3)))"
+  (should (equal (nth 2 (concione-test--receive "(shop/version (at . \"main\") (env . (kill-emacs 3)))"
                                                 (concione-test--object nil "version" '(:autonomy read))))
                  2))
   (should (equal (nth 2 (concione-test--receive "version" nil)) 2)))
@@ -374,21 +374,21 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                                       '(("env=moon") . (err (exit 1 "" "no moon\n"))))))
     (should (equal (concione-test--receive nil world nil nil
                                            `((,sinopia-effect-stdin
-                                              . "; two\n(shop/version (env . \"staging\"))\n(shop/version (env . \"staging\"))\n")))
+                                              . "; two\n(shop/version (at . \"main\") (env . \"staging\"))\n(shop/version (at . \"main\") (env . \"staging\"))\n")))
                    (list (concat (concione-test--step '(shop/version (env . "staging")) '(answered "1.0"))
                                  (concione-test--step '(shop/version (env . "staging")) '(answered "1.0")))
                          "" 0)))
     ;; A verb that fails leaves the rest undone.
     (should (equal (concione-test--receive nil world nil nil
                                            `((,sinopia-effect-stdin
-                                              . "(shop/version (env . \"moon\"))\n(shop/version (env . \"staging\"))\n")))
+                                              . "(shop/version (at . \"main\") (env . \"moon\"))\n(shop/version (at . \"main\") (env . \"staging\"))\n")))
                    '("" "no moon\n" 1)))
     ;; Nothing is done if a message does not read.
     (should (equal (concione-test--receive nil world nil nil
-                                           `((,sinopia-effect-stdin . "(shop/version (env . \"staging\"))\n(shop/version")))
+                                           `((,sinopia-effect-stdin . "(shop/version (at . \"main\") (env . \"staging\"))\n(shop/version")))
                    '("" "the message does not read: (shop/version\n" 2)))
     (should (equal (car (concione-test--receive nil world nil nil
-                                                `((,sinopia-effect-stdin . "(shop/version (env . \"staging\"))\n(moon)"))))
+                                                `((,sinopia-effect-stdin . "(shop/version (at . \"main\") (env . \"staging\"))\n(moon)"))))
                    ""))
     (should (equal (nth 2 (concione-test--receive nil world nil nil `((,sinopia-effect-stdin . "  \n")))) 2))
     (should (equal (nth 2 (concione-test--receive nil world '("--moon"))) 2))))
@@ -488,7 +488,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
 
 (ert-deftest concione-an-answer-is-of-the-type-the-verb-gives ()
   (let ((count (lambda (answer)
-                 (concione-test--receive "(shop/count)"
+                 (concione-test--receive "(shop/count (at . \"main\"))"
                                          (concione-test--object nil "count" '(:autonomy read :gives nat)
                                                                 `(() . (ok ,answer)))))))
     (should (equal (funcall count "7\n")
@@ -658,20 +658,20 @@ ARGV are the options of the call, ENV its environment, FILES more files."
 (ert-deftest concione-a-verb-of-another-interface-is-not-asked ()
   (let ((world (lambda (interface)
                  (concione-test--object nil "version" interface '(("env=staging") . (ok "\"1.0\"\n"))))))
-    (should (equal (concione-test--receive "(shop/version (env . \"staging\"))"
+    (should (equal (concione-test--receive "(shop/version (at . \"main\") (env . \"staging\"))"
                                            (funcall world '(:interface "2.0" :autonomy read)))
                    '("" "shop/version: speaks interface \"2.0\", and this gateway 1\n" 1)))
-    (should (equal (concione-test--receive "(shop/version (env . \"staging\"))"
+    (should (equal (concione-test--receive "(shop/version (at . \"main\") (env . \"staging\"))"
                                            (funcall world '(:autonomy reads)))
                    '("" "shop/version: says autonomy reads: read or write\n" 1)))
-    (should (equal (nth 2 (concione-test--receive "(shop/version (env . \"staging\"))"
+    (should (equal (nth 2 (concione-test--receive "(shop/version (at . \"main\") (env . \"staging\"))"
                                                   (funcall world '(:interface "1.3" :autonomy read))))
                    0))))
 
 (ert-deftest concione-dry-a-verb-that-reads-is-asked-dry ()
   ;; One that only reads answers as ever; one that is not what it says, says what it would do.
   (should (equal (concione-test--receive
-                  "(shop/version (env . \"staging\"))"
+                  "(shop/version (at . \"main\") (env . \"staging\"))"
                   (concione-test--object nil "version" '(:autonomy read)
                                          '(("env=staging" "--dry-run") . (ok "\"1.0\"\n")))
                   '("--dry-run"))
@@ -681,9 +681,9 @@ ARGV are the options of the call, ENV its environment, FILES more files."
   (let ((build (concione-test--object nil "build" '(:autonomy write)
                                       '(("version=1") . (ok ""))
                                       '(("version=1" "--predict") . (ok "")))))
-    (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build '("--yes"))
+    (should (equal (concione-test--receive "(shop/build (at . \"main\") (version . \"1\"))" build '("--yes"))
                    '("" "shop/build: did not give one value\n" 1)))
-    (should (equal (nth 2 (concione-test--receive "(shop/build (version . \"1\"))" build '("--dry-run")))
+    (should (equal (nth 2 (concione-test--receive "(shop/build (at . \"main\") (version . \"1\"))" build '("--dry-run")))
                    1))))
 
 ;;;; The verbs of an object
@@ -699,8 +699,8 @@ the names, and only those are described."
                         (concione-test--object nil "version" '(:autonomy read :asks ((env string))))
                         (concione-test--object nil "build" '(:autonomy write))
                         (concione-test--object nil "old" '(:interface "0.9" :autonomy read))))
-         (asked (concione-test--asked "(verbs shop)" world)))
-    (should (equal (concione-test--receive "(verbs shop)" world)
+         (asked (concione-test--asked "(verbs shop (at . \"main\"))" world)))
+    (should (equal (concione-test--receive "(verbs shop (at . \"main\"))" world)
                    (list (concat
                           "(verb shop/build (:name \"build\" :autonomy write :interface \"1.0\"))\n"
                           "(verb shop/old (wrong \"speaks interface \\\"0.9\\\", and this gateway 1\"))\n"
@@ -709,7 +709,22 @@ the names, and only those are described."
     ;; An app that is not a verb is never run, not even to describe itself.
     (should-not (seq-find (lambda (command) (member (concat "git+ssh://git.example/shop?rev=" rev "#wipe") command))
                           asked))
-    (should (equal (nth 2 (concione-test--receive "(verbs moon)" world)) 2))))
+    (should (equal (nth 2 (concione-test--receive "(verbs moon (at . \"main\"))" world)) 2))))
+
+(ert-deftest concione-no-branch-is-taken-for-granted ()
+  "A message to an object, a list of verbs and a send all say their at: a wrong call, else."
+  (should (equal (concione-test--receive "(shop/version (env . \"staging\"))" nil)
+                 '("" "shop/version: says no at: a branch, a tag or a commit, as (at . \"main\")\n" 2)))
+  (should (equal (concione-test--receive "(verbs shop)" nil)
+                 '("" "verbs shop: says no at, as (verbs shop (at . \"main\"))\n" 2)))
+  ;; A composition with a send that says no :at is refused when its file is read, before
+  ;; anything is done.
+  (should (equal (seq-take (sinopia-effect-denote
+                            (concione-receive '(:compositions "/c.el")
+                                              (sinopia-script-input :argv '("(catalog)")))
+                            (list :files '(("/c.el" . "(defun v (s) (plan (send s 'version :env \"x\")))"))))
+                           3)
+                 '("" "the compositions do not read: v: (send s 'version :env \"x\") says no :at, a branch, a tag or a commit\n" 2))))
 
 (ert-deftest concione-compositions-that-do-not-read-are-a-wrong-call ()
   (should (equal (nth 2 (seq-take (sinopia-effect-denote
