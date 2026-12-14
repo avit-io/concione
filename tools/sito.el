@@ -3,7 +3,7 @@
 ;;; Commentary:
 ;; The site is the book (libro/*.org), one page a chapter, written by Org's own HTML export.
 ;; Nothing is evaluated here: the answers under the examples are the ones in the files, which
-;; tools/libro.el writes and the tests check.  The colours are Ocra's (ocra.css, from bottega),
+;; tools/libro.el writes and the tests check.  The colours are Ocra's (ocra.css, from avit-io/ocra),
 ;; and site/style.css only says where things go.  The tool comes from Intonaco
 ;; (github.com/avit-io/intonaco).
 ;;

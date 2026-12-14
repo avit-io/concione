@@ -3,10 +3,10 @@
 
   inputs.sinopia.url = "github:avit-io/sinopia";
   inputs.nixpkgs.follows = "sinopia/nixpkgs";
-  # From bottega only Ocra, for the colours of the site: the one Sinopia has.
-  inputs.bottega.follows = "sinopia/bottega";
+  # Ocra, for the colours of the site: the one Sinopia has.
+  inputs.ocra.follows = "sinopia/ocra";
 
-  outputs = { self, nixpkgs, sinopia, bottega }:
+  outputs = { self, nixpkgs, sinopia, ocra }:
     let
       # ponytail: x86_64-linux only, like Sinopia; genAttrs over systems when needed.
       system = "x86_64-linux";
@@ -24,7 +24,7 @@
         } ''
         export HOME=$TMPDIR
         cp -r $src src && chmod -R u+w src && cd src
-        make site OCRA=${bottega}/lisp
+        make site OCRA=${ocra}/lisp
         cp -r _build/concione $out
       '';
     in
