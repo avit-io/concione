@@ -51,15 +51,10 @@ writes predicts it."
      name url
      `(("nix" "flake" "metadata" "--refresh" "--json" ,url)
        . (ok ,(format "{\"locked\":{\"rev\":%S}}" concione-world-rev)))
-     ;; Its apps, as `lib.verbs' describes them.
-     `(("nix" "flake" "show" "--json" ,(concat url "?rev=" concione-world-rev))
-       . (ok ,(json-encode
-               `((apps (x86_64-linux
-                        ,@(seq-map (lambda (verb)
-                                     (let ((verb (plist-get (car verb) :name)))
-                                       `(,(intern verb) (type . "app")
-                                         (description . ,(concat "The verb " verb)))))
-                                   verbs)))))))
+     ;; Its verbs, the names of the apps that `lib.verbs' made.
+     `(("nix" "eval" "--json" "--impure" ,(concat url "?rev=" concione-world-rev "#apps")
+        "--apply" ,concione--verbs-of-system)
+       . (ok ,(json-encode (vconcat (seq-map (lambda (verb) (plist-get (car verb) :name)) verbs)))))
      (seq-mapcat
       (pcase-lambda (`(,interface . ,calls))
         (let* ((verb (plist-get interface :name))

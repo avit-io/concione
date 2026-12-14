@@ -86,7 +86,11 @@
           {
             type = "app";
             program = "${package}/bin/${name}";
-            meta.description = "The verb ${name}";
+            # meta.concione: the gateway asks only the apps that have it.
+            meta = {
+              description = "The verb ${name}";
+              concione = true;
+            };
           });
 
       packages.${system} = {

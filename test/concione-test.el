@@ -655,16 +655,12 @@ ARGV are the options of the call, ENV its environment, FILES more files."
 ;;;; The verbs of an object
 
 (ert-deftest concione-the-verbs-of-an-object-are-the-apps-that-are-verbs ()
+  "Nix is asked the apps with meta.concione, of the system it runs on: it says
+the names, and only those are described."
   (let* ((rev (concione-test--rev-of nil))
-         (show `(("nix" "flake" "show" "--json" ,(concat "git+ssh://git.example/shop?rev=" rev))
-                 . (ok ,(concat "{\"apps\":{\"x86_64-linux\":{"
-                                "\"version\":{\"type\":\"app\",\"description\":\"The verb version\"},"
-                                "\"build\":{\"type\":\"app\",\"description\":\"The verb build\"},"
-                                "\"old\":{\"type\":\"app\",\"description\":\"The verb old\"},"
-                                "\"wipe\":{\"type\":\"app\",\"description\":\"Wipe the disk\"}},"
-                                "\"aarch64-darwin\":{"
-                                "\"version\":{\"type\":\"app\",\"description\":\"The verb version\"}}},"
-                                "\"packages\":{}}"))))
+         (show `(("nix" "eval" "--json" "--impure" ,(concat "git+ssh://git.example/shop?rev=" rev "#apps")
+                  "--apply" ,concione--verbs-of-system)
+                 . (ok "[\"version\",\"build\",\"old\"]")))
          (world (append (list show)
                         (concione-test--object nil "version" '(:autonomy read :asks ((env string))))
                         (concione-test--object nil "build" '(:autonomy write))

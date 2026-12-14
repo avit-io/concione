@@ -299,22 +299,20 @@ on BRANCH meanwhile."
         (url (concione--commit object url branch
                                (lambda (rev) (concione--then (list 'pin object branch) 'answered rev k))))))))
 
+(defconst concione--verbs-of-system
+  (concat "apps: let own = apps.${builtins.currentSystem} or {}; in "
+          "builtins.filter (name: (own.${name}.meta.concione or false) == true) (builtins.attrNames own)")
+  "What nix applies to the apps of a flake: the names of those that are verbs.
+Only those of the system it runs on: one broken elsewhere breaks nothing here.
+A verb is an app that `lib.verbs' made, with meta.concione; any other app is
+not asked anything, since asking runs it.")
+
 (defun concione--verb-names (json)
-  "The names of the verbs in JSON, what `nix flake show --json' says of a flake.
-A verb is an app that `lib.verbs' made, whose description is \"The verb NAME\":
-any other app is not asked anything, since asking runs it."
-  (let ((apps (alist-get 'apps (json-parse-string json :object-type 'alist))))
-    (seq-sort #'string<
-              (seq-uniq
-               (seq-mapcat (pcase-lambda (`(,_system . ,named))
-                             (seq-keep (pcase-lambda (`(,name . ,app))
-                                         (let ((name (symbol-name name)))
-                                           (and (listp app)
-                                                (equal (alist-get 'description app)
-                                                       (concat "The verb " name))
-                                                name)))
-                                       (and (listp named) named)))
-                           (and (listp apps) apps))))))
+  "The names of the verbs in JSON, as `concione--verbs-of-system' gives them."
+  (let ((names (json-parse-string json :array-type 'list)))
+    (if (and (proper-list-p names) (seq-every-p #'stringp names))
+        (seq-sort #'string< names)
+      (error "Not a list of names: %s" json))))
 
 (defun concione-verbs (context object)
   "The plan that says the verbs of OBJECT of CONTEXT, one a line, to be read back.
@@ -329,7 +327,8 @@ gateway does not speak to is (verb OBJECT/VERB (wrong WHY))."
         object url nil
         (lambda (rev)
           (list (sinopia-effect-ask
-                 `("nix" "flake" "show" "--json" ,(concione--at-url url rev))
+                 `("nix" "eval" "--json" "--impure" ,(concat (concione--at-url url rev) "#apps")
+                   "--apply" ,concione--verbs-of-system)
                  (concione--answer
                   (lambda (json)
                         (pcase (sinopia-try (lambda () (concione--verb-names json)))
@@ -346,7 +345,7 @@ gateway does not speak to is (verb OBJECT/VERB (wrong WHY))."
                                                                 ('nil interface)
                                                                 (why (list 'wrong why))))))
                                         (each (cdr names))))))))
-                          (_ (concione-fail (format "%s: does not say its apps" object))))))))))))))
+                          (_ (concione-fail (format "%s: does not say its verbs" object))))))))))))))
 
 (defun concione-confirm (context text)
   "The steps that go on only if the call of CONTEXT confirms TEXT, with --yes.
