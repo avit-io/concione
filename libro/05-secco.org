@@ -89,7 +89,7 @@ la stessa forma.
 
 * Senza --yes niente cambia il mondo
 
-Senza =--yes= e senza =--dry-run= il giro è tenuto alla lettura
+Senza =--yes=, =--confirm= o =--dry-run= il giro è tenuto alla lettura
 (=sinopia-effect-reading=). Un giro di sole letture va fino in fondo e
 risponde: è una domanda. Al primo verbo che scriverebbe si ferma, prima
 di farlo, e la chiamata è sbagliata: codice 2. Non c'è da fidarsi di ciò
@@ -101,5 +101,5 @@ che una composizione dice di sé: lo tiene Sinopia, passo per passo.
 
 #+RESULTS:
 : ("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: " "shop/build changes the world: again with --yes, or try with --dry-run
+: " "shop/build changes the world: again with --yes or --confirm, or try with --dry-run
 : " 2)

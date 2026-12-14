@@ -55,15 +55,17 @@
 
 (defconst concione-options
   '((dry-run flag "do the readings, and say what would change instead of changing it")
-    (yes flag "confirm what asks for it"))
+    (yes flag "let every step change the world, without asking")
+    (confirm flag "ask the person at the terminal before each step that changes the world"))
   "The options of a call: they hold for every message.")
 
 (defconst concione-usage
-  (concat "usage: concione [--dry-run] [--yes] < MESSAGES\n"
-          "       concione [--dry-run] [--yes] '(OBJECT/VERB (WORD . \"VALUE\")...)'\n"
-          "       concione [--dry-run] [--yes] '(COMPOSITION (WORD . \"VALUE\")...)'\n"
+  (concat "usage: concione [--dry-run | --yes | --confirm] < MESSAGES\n"
+          "       concione [--dry-run | --yes | --confirm] '(OBJECT/VERB (WORD . \"VALUE\")...)'\n"
+          "       concione [--dry-run | --yes | --confirm] '(COMPOSITION (WORD . \"VALUE\")...)'\n"
           "the message (catalog) lists what there is, and (verbs OBJECT) the verbs of OBJECT\n"
-          "without --yes nothing changes the world: a call that would is stopped before it does")
+          "without --yes or --confirm nothing changes the world: a call that would is stopped\n"
+          "before it does; --confirm asks before each step that would")
   "What is said to a call that is wrong.")
 
 (defun concione--pair-p (pair)
@@ -255,17 +257,31 @@ on its standard output, and its story, which is seen as it comes, on its error."
                      (setcar predicted (cons object (car predicted)))
                      (concione--answered message rev 'predicted interface out k))
                    direct))))
-          ;; Without --yes nothing changes the world: a call of only readings answers, and the
-          ;; first change stops it before it is made.
-          ((not (plist-get context :yes))
-           (concione-fail (format "%s changes the world: again with --yes, or try with --dry-run"
-                                  name)
-                          2))
-          (t (list (sinopia-effect-run
-                    (funcall call)
-                    (concione--answer
-                     (lambda (out) (concione--answered message rev 'answered interface out k))
-                     direct)))))))
+          ((plist-get context :yes) (concione--run message rev call interface direct k))
+          ;; With --confirm the person at the terminal says yes to each change, as it comes.
+          ((plist-get context :confirm)
+           (list (sinopia-effect-prompt
+                  (format "%S at %s: change the world? [y/N] " message rev)
+                  (lambda (answer)
+                    (pcase answer
+                      (`(ok ,(or "y" "Y" "yes")) (concione--run message rev call interface direct k))
+                      (`(ok ,_) (concione-fail (format "%s: not confirmed" name) 2))
+                      (_ (concione-fail (format "%s changes the world, and no one is there to confirm it: \
+again with --yes, or try with --dry-run" name)
+                                        2)))))))
+          ;; Without --yes or --confirm nothing changes the world: a call of only readings
+          ;; answers, and the first change stops it before it is made.
+          (t (concione-fail (format "%s changes the world: again with --yes or --confirm, \
+or try with --dry-run" name)
+                            2)))))
+
+(defun concione--run (message rev call interface direct k)
+  "The plan that runs the verb that MESSAGE calls at REV, as CALL makes it; then K."
+  (list (sinopia-effect-run
+         (funcall call)
+         (concione--answer
+          (lambda (out) (concione--answered message rev 'answered interface out k))
+          direct))))
 
 (defun concione-send (context object verb pairs)
   "The steps that send VERB, with PAIRS, to OBJECT of CONTEXT.
@@ -365,14 +381,6 @@ gateway does not speak to is (verb OBJECT/VERB (wrong WHY))."
                                         (each (cdr names))))))))
                           (_ (concione-fail (format "%s: does not say its verbs" object))))))))))))))
 
-(defun concione-confirm (context text)
-  "The steps that go on only if the call of CONTEXT confirms TEXT, with --yes.
-Dry, the confirmation is predicted."
-  (lambda (k)
-    (cond ((plist-get context :dry) (concione--then (list 'confirm text) 'predicted t k))
-          ((plist-get context :yes) (concione--then (list 'confirm text) 'answered t k))
-          (t (concione-fail (format "%s: again with --yes, or try with --dry-run" text) 2)))))
-
 (defun concione-wait (context seconds)
   "The steps that wait SECONDS; dry, they say they would, and do not wait."
   (lambda (k)
@@ -405,18 +413,18 @@ Dry, the confirmation is predicted."
 ;;       (use image   (send service 'build   :at at :version version))
 ;;       (send service 'publish :at at :image image)))
 ;;
-;; Besides `plan', `use', `done' and `fail', it speaks to the objects with four:
+;; Besides `plan', `use', `done' and `fail', it speaks to the objects with three:
 ;;   (send OBJECT VERB :WORD VALUE...)  the answer of VERB of OBJECT
 ;;   (pin OBJECT BRANCH)                the commit at which BRANCH of OBJECT is now
-;;   (confirm TEXT)                     it goes on only if the call says --yes
 ;;   (wait SECONDS)
 ;; The rest is Lisp: what decides on a value is an `if' or a `cond' of steps, a loop is a
 ;; function that calls itself.  The context of the call is not the composition's: the gateway
-;; gives it to those four.
+;; gives it to those three.  Whether a step that changes the world is made is not the
+;; composition's to say either: the call says it, with --yes or --confirm.
 ;;
 ;; The compositions are the `defun's of their file, which is code, and trusted as a script
 ;; is; its other forms define what they use, and may `require' what is on the load path.  The
-;; four are of the file of the compositions alone: a library that speaks to the objects is
+;; three are of the file of the compositions alone: a library that speaks to the objects is
 ;; given them, as any function is, (shop-release #\='send service), and makes its steps with
 ;; `concione-plan', which is `plan'.  One
 ;; is called with a message, (ship (service . "shop") (env . "prod")), and its value is said
@@ -435,8 +443,8 @@ Dry, the confirmation is predicted."
 (defun concione--compositions (context forms)
   "The compositions that FORMS define, in CONTEXT: a result.
 Each is (NAME ARGS DOC).
-FORMS are evaluated, in order, where `plan', `send', `pin', `confirm' and `wait'
-mean what the commentary says, and the last four have CONTEXT."
+FORMS are evaluated, in order, where `plan', `send', `pin' and `wait' mean
+what the commentary says, and the last three have CONTEXT."
   (sinopia-try
    (lambda ()
      (let ((compositions
@@ -453,7 +461,6 @@ mean what the commentary says, and the last four have CONTEXT."
                 (cl-flet ((send (object verb &rest words)
                             (concione-send ',context object verb (concione--words words)))
                           (pin (object branch) (concione-pin ',context object branch))
-                          (confirm (text) (concione-confirm ',context text))
                           (wait (seconds) (concione-wait ',context seconds)))
                   ,@forms))
              t)
@@ -548,7 +555,7 @@ See `concione-receive'."
                                      messages)))
                ;; What --yes does not open, Sinopia keeps closed: whatever would change the
                ;; world, from wherever it comes, is refused before it is made.
-               (if (or (plist-get context :yes) (plist-get context :dry))
+               (if (seq-some (lambda (key) (plist-get context key)) '(:yes :confirm :dry))
                    plan
                  (sinopia-effect-reading plan))))
        (wrong (concione--message-plan context wrong))))
@@ -573,11 +580,14 @@ that PARSE refuses, leaves with 2."
 WORLD is a plist: :catalog and :compositions are the paths of their files,
 each may be missing.  The messages are the one argument of INPUT, or without it
 its standard input: one or many, done in order, and a verb that fails leaves the
-rest undone.  --dry-run and --yes hold for every message.  What does not read,
-or has not the form of a message, leaves with 2 and nothing is done."
+rest undone.  --dry-run, --yes and --confirm hold for every message, and one of
+them at most is given.  What does not read, or has not the form of a message,
+leaves with 2 and nothing is done."
   (pcase (sinopia-try (lambda () (sinopia-flags-parse concione-options
                                                       (sinopia-script-input-argv input))))
-    (`(ok (,options ,arguments))
+    ((and `(ok (,options ,arguments))
+          (guard (< (seq-count (lambda (option) (alist-get option options)) '(dry-run yes confirm))
+                    2)))
      (concione--with-file
       (plist-get world :catalog) #'concione--objects
       (lambda (objects)
@@ -586,6 +596,7 @@ or has not the form of a message, leaves with 2 and nothing is done."
          (lambda (forms)
            (let ((context (list :objects objects
                                 :dry (alist-get 'dry-run options) :yes (alist-get 'yes options)
+                                :confirm (alist-get 'confirm options)
                                 ;; ponytail: the objects a prediction changed, in a cell that the
                                 ;; plan fills as it is done: a plan of a call is done once.
                                 :predicted (list nil)

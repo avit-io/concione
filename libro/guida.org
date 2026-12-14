@@ -101,9 +101,8 @@ concione --yes     '(ship (service . "shop") (env . "prod"))' | tail -1
 #+end_src
 
 Il secco passa solo se ha visto tutto: 3 vuol dire che si è fermato a
-metà, e il giro vero non parte. =--yes= lascia cambiare il mondo, e
-risponde alle conferme: senza, un giro che scriverebbe si ferma prima
-(capitolo 5). L'ultima
+metà, e il giro vero non parte. =--yes= lascia cambiare il mondo; senza,
+un giro che scriverebbe si ferma prima (capitolo 5). L'ultima
 riga è =(done VALORE)= (capitoli 4 e 5).
 
 * Un accesso

@@ -95,7 +95,7 @@ di cambiarlo.
 
 Una composizione è un `defun` del file delle composizioni. Le parole dopo `&optional` si
 possono omettere e valgono `nil`; `&rest` non ha nomi, e un messaggio dà ogni parola per nome.
-`send`, `pin`, `confirm` e `wait` sono di quel file soltanto: una libreria che parla agli
+`send`, `pin` e `wait` sono di quel file soltanto: una libreria che parla agli
 oggetti li riceve, come ogni funzione, e fa i suoi passi con `concione-plan`, che è `plan`.
 
 ```elisp
