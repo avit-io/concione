@@ -14,17 +14,15 @@ l'ultima che li chiude.
     (use at      (pin service env))
     (use version (send service 'version :at at :env env))
     (use image   (send service 'build   :at at :version version))
-    (use _       (confirm (format "publish %s?" image)))
     (send service 'publish :at at :image image)))
 #+end_src
 
-Oltre a =plan=, =use=, =done= e =fail=, parla agli oggetti con quattro:
+Oltre a =plan=, =use=, =done= e =fail=, parla agli oggetti con tre:
 
 | forma                            | dà                                         |
 |----------------------------------+--------------------------------------------|
 | =(send OGGETTO VERBO :PAROLA VALORE...)= | la risposta del verbo              |
 | =(pin OGGETTO RAMO)=             | il commit a cui è ora il ramo              |
-| =(confirm TESTO)=                | va avanti solo se la chiamata dice =--yes= |
 | =(wait SECONDI)=                 | niente: aspetta; a secco non aspetta       |
 
 Il resto è Lisp: ciò che decide su un valore è un =if= o un =cond= di
@@ -47,11 +45,10 @@ chiama per nome, con le sue parole per nome: =(ship (service . "shop")
 
 (defconst compositions
   "(defun ship (service env)
-     \"Build what ENV wants, after a confirmation.\"
+     \"Build what ENV wants.\"
      (plan
        (use at      (pin service \"main\"))
        (use version (send service 'version :at at :env env))
-       (use _       (confirm (format \"build %s?\" version)))
        (send service 'build :at at :version version)))
 
    (defun greet (name &optional greeting)
@@ -65,23 +62,26 @@ chiama per nome, con le sue parole per nome: =(ship (service . "shop")
 #+RESULTS:
 : ("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
 : (step (shop/version (env . \"prod\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: (step (confirm \"build 1.0?\") (answered t))
 : (step (shop/build (version . \"1.0\")) (at \"0000000000000000000000000000000000000000\") (answered \"shop:1.0\"))
 : (done \"shop:1.0\")
 : " "" 0)
 
-Senza =--yes= si ferma alla conferma, prima di costruire: chi chiama deve
-dire di sì, e finché non lo dice la chiamata è sbagliata: codice 2.
+Se un passo che cambia il mondo si fa non lo dice la composizione: lo
+dice chi chiama. Senza =--yes= il giro si ferma prima di costruire
+(capitolo 5). Con =--confirm= chiede, a ogni passo che cambia il mondo,
+a chi è al terminale: il passo vero, con il suo commit. Un no ferma il
+giro, codice 2.
 
 #+begin_src emacs-lisp
 (concione-world "(ship (service . \"shop\") (env . \"prod\"))"
-                :objects (list shop) :compositions compositions)
+                :objects (list shop) :compositions compositions
+                :options '("--confirm") :person '("n"))
 #+end_src
 
 #+RESULTS:
 : ("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
 : (step (shop/version (env . \"prod\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: " "build 1.0?: again with --yes, or try with --dry-run
+: " "(shop/build (version . \"1.0\")) at 0000000000000000000000000000000000000000: change the world? [y/N] shop/build: not confirmed
 : " 2)
 
 * Le parole

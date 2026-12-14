@@ -8,6 +8,7 @@
 
 (require 'ert)
 (require 'concione)
+(require 'concione-world)
 
 ;;;; A verb
 
@@ -177,7 +178,6 @@ It prints the pairs it is given."
     (use at      (pin service env))
     (use version (send service 'version :at at :env env))
     (use image   (send service 'build   :at at :version version))
-    (use _       (confirm (format \"publish %s?\" image)))
     (use to      (send service 'publish :at at :image image :to (shop-test-registry image)))
     (done to)))
 
@@ -309,10 +309,34 @@ ARGV are the options of the call, ENV its environment, FILES more files."
   (let ((build (concione-test--object nil "build" '(:autonomy write)
                                       '(("version=1") . (ok "\"shop:1\"\n"))
                                       '(("version=1" "--predict") . (ok "\"shop:1\"\n")))))
-    (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build)
+    (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build '("--yes"))
                    (list (concione-test--step '(shop/build (version . "1")) '(answered "shop:1")) "" 0)))
+    ;; Without --yes it is not run at all.
+    (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build)
+                   '("" "shop/build changes the world: again with --yes or --confirm, or try with --dry-run\n" 2)))
     (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build '("--dry-run"))
                    (list (concione-test--step '(shop/build (version . "1")) '(predicted "shop:1")) "" 0)))))
+
+(ert-deftest concione-with-confirm-each-change-is-asked ()
+  "The person at the terminal says yes to each change; no one there is no yes."
+  (let* ((shop (concione-world-object
+                "shop"
+                '((:name "build" :autonomy write :gives string :asks ((version string :doc "v")))
+                  (("version=1") . "shop:1"))))
+         (call (lambda (options person)
+                 (concione-world "(shop/build (version . \"1\"))" :objects (list shop)
+                                 :options options :person person)))
+         (asked (format "(shop/build (version . \"1\")) at %s: change the world? [y/N] "
+                        concione-world-rev)))
+    (should (equal (funcall call '("--confirm") '("y"))
+                   (list (format "(step (shop/build (version . \"1\")) (at %S) (answered \"shop:1\"))\n"
+                                 concione-world-rev)
+                         asked 0)))
+    (should (equal (funcall call '("--confirm") '("n"))
+                   (list "" (concat asked "shop/build: not confirmed\n") 2)))
+    (should (equal (nth 2 (funcall call '("--confirm") nil)) 2))
+    ;; One of the three at most.
+    (should (equal (nth 2 (funcall call '("--yes" "--confirm") nil)) 2))))
 
 (ert-deftest concione-a-verb-gives-one-value-and-a-string-on-one-line ()
   (let ((answer (lambda (printed)
@@ -406,14 +430,13 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                           (concione-test--step '(pin "shop" "prod") `(answered ,concione-test--rev))
                           (concione-test--step `(shop/version ,at (env . "prod")) '(answered "1.0"))
                           (concione-test--step `(shop/build ,at (version . "1.0")) '(answered "shop:1.0"))
-                          (concione-test--step '(confirm "publish shop:1.0?") '(answered t))
                           (concione-test--step `(shop/publish ,at (image . "shop:1.0") (to . "registry/shop:1.0"))
                                                '(answered "registry/shop:1.0"))
                           "(done \"registry/shop:1.0\")\n")
                          "" 0)))
-    ;; Without --yes, it stops at the confirmation, before publishing.
+    ;; Without --yes, it stops at the first change, before it is made.
     (should (equal (cdr (concione-test--receive "(ship (service . \"shop\") (env . \"prod\"))" concione-test--ship))
-                   '("publish shop:1.0?: again with --yes, or try with --dry-run\n" 2)))))
+                   '("shop/build changes the world: again with --yes or --confirm, or try with --dry-run\n" 2)))))
 
 (ert-deftest concione-a-dry-composition-is-its-prediction ()
   (let ((at `(at . ,concione-test--rev)))
@@ -423,7 +446,6 @@ ARGV are the options of the call, ENV its environment, FILES more files."
                           (concione-test--step '(pin "shop" "prod") `(answered ,concione-test--rev))
                           (concione-test--step `(shop/version ,at (env . "prod")) '(answered "1.0"))
                           (concione-test--step `(shop/build ,at (version . "1.0")) '(predicted "shop:1.0"))
-                          (concione-test--step '(confirm "publish shop:1.0?") '(predicted t))
                           (concione-test--step `(shop/publish ,at (image . "shop:1.0") (to . "registry/shop:1.0"))
                                                '(predicted "registry/shop:1.0"))
                           "(done \"registry/shop:1.0\")\n")
@@ -442,7 +464,8 @@ ARGV are the options of the call, ENV its environment, FILES more files."
 (ert-deftest concione-a-verb-that-fails-ends-the-composition ()
   (should (equal (concione-test--receive "(rebuild (service . \"shop\"))"
                                          (concione-test--object nil "build" '(:autonomy write)
-                                                                '(("version=1.0") . (err (exit 1 "step 1\n" "no disk\n")))))
+                                                                '(("version=1.0") . (err (exit 1 "step 1\n" "no disk\n"))))
+                                                                '("--yes"))
                  '("" "no disk\n" 1))))
 
 (ert-deftest concione-a-composition-decides-on-the-values-and-goes-round ()
@@ -499,7 +522,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
               . (ok ,(concat (prin1-to-string to) "\n"))))))
          (login '(shop/login (to . "registry.example/shop")))
          (publish (lambda (secret) `(shop/publish (image . "shop:1") (to . ,to) (access . ,secret))))
-         (real (concione-test--receive "(publish-there (service . \"shop\"))" world))
+         (real (concione-test--receive "(publish-there (service . \"shop\"))" world '("--yes")))
          (dry (concione-test--receive "(publish-there (service . \"shop\"))" world '("--dry-run"))))
     ;; The access is said by its name; its text is nowhere.
     (should (equal real
@@ -603,6 +626,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
        (setq told (pcase told (`(told ,_ ,command) command) (_ told)))
        (push told asked)
        (or (cdr (assoc told commands)) (sinopia-err (list 'no-answer told))))
+     (lambda (state) (cons (sinopia-err 'no-person) state))
      #'ignore)
     (reverse asked)))
 
@@ -657,7 +681,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
   (let ((build (concione-test--object nil "build" '(:autonomy write)
                                       '(("version=1") . (ok ""))
                                       '(("version=1" "--predict") . (ok "")))))
-    (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build)
+    (should (equal (concione-test--receive "(shop/build (version . \"1\"))" build '("--yes"))
                    '("" "shop/build: did not give one value\n" 1)))
     (should (equal (nth 2 (concione-test--receive "(shop/build (version . \"1\"))" build '("--dry-run")))
                    1))))

@@ -74,10 +74,11 @@ writes predicts it."
                  calls))))
       verbs))))
 
-(cl-defun concione-world (text &key objects compositions options)
+(cl-defun concione-world (text &key objects compositions options person)
   "What concione gives for the messages TEXT in a world of values: (OUT ERR CODE).
 OBJECTS are made by `concione-world-object', COMPOSITIONS is the text of a file
-of compositions, and OPTIONS the options of the call, as (\"--dry-run\").
+of compositions, OPTIONS the options of the call, as (\"--dry-run\"), and
+PERSON the lines that the person at the terminal answers, in order.
 Every branch of every object is at `concione-world-rev'; a branch is asked as
 \(pin OBJECT \"main\") would, at the same commit."
   (seq-take
@@ -90,6 +91,7 @@ Every branch of every object is at `concione-world-rev'; a branch is asked as
                                 . (ok ,(format "{\"locked\":{\"rev\":%S}}" concione-world-rev)))
                               commands))
                       objects)
+          :person person
           :files `(("/catalog.eld"
                     . ,(prin1-to-string (seq-map (pcase-lambda (`(,name ,url . ,_)) (cons (intern name) url))
                                                  objects)))

@@ -39,7 +39,7 @@ standard. Uno per verbo, e di un tipo di stringhe.
      ((input "TOKEN" ("image=shop:1")) . "registry.example/shop:1"))))
 
 (concione-world "(publish-there (service . \"shop\"))"
-                :objects (list shop)
+                :objects (list shop) :options '("--yes")
                 :compositions
                 "(defun publish-there (service)
                    \"Enter the registry, and publish there.\"

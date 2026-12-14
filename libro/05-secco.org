@@ -73,11 +73,12 @@ concione --yes X= non parte dopo un'anteprima parziale.
 
 * Lo stesso giro, davvero
 
-Senza =--dry-run= lo stesso giro risponde dove prima prevedeva; l'uscita
-ha la stessa forma.
+Con =--yes= lo stesso giro risponde dove prima prevedeva; l'uscita ha
+la stessa forma.
 
 #+begin_src emacs-lisp
-(concione-world "(ship (service . \"shop\"))" :objects (list shop) :compositions compositions)
+(concione-world "(ship (service . \"shop\"))" :objects (list shop) :compositions compositions
+                :options '("--yes"))
 #+end_src
 
 #+RESULTS:
@@ -85,3 +86,20 @@ ha la stessa forma.
 : (step (shop/build (version . \"1.0\")) (at \"0000000000000000000000000000000000000000\") (answered \"shop:1.0\"))
 : (done \"shop:1.0\")
 : " "" 0)
+
+* Senza --yes niente cambia il mondo
+
+Senza =--yes=, =--confirm= o =--dry-run= il giro è tenuto alla lettura
+(=sinopia-effect-reading=). Un giro di sole letture va fino in fondo e
+risponde: è una domanda. Al primo verbo che scriverebbe si ferma, prima
+di farlo, e la chiamata è sbagliata: codice 2. Non c'è da fidarsi di ciò
+che una composizione dice di sé: lo tiene Sinopia, passo per passo.
+
+#+begin_src emacs-lisp
+(concione-world "(ship (service . \"shop\"))" :objects (list shop) :compositions compositions)
+#+end_src
+
+#+RESULTS:
+: ("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+: " "shop/build changes the world: again with --yes or --confirm, or try with --dry-run
+: " 2)

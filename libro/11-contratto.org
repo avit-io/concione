@@ -1,4 +1,4 @@
-#+title: Il contratto
+| il permesso         | =--yes= tutti i passi, =--confirm= uno per uno, senza nessuno (cap. 5) |#+title: Il contratto
 #+property: header-args:emacs-lisp :results value verbatim :lexical yes
 
 * Che cosa non cambia
@@ -23,6 +23,7 @@ Ciò che passa fra il gateway e un verbo, come processi:
 | il racconto         | l'errore standard                                                 |
 | il codice           | 0 fatto, 1 fallito, 2 chiamata sbagliata, 3 a secco cieco         |
 | il secco            | =--dry-run= se legge, =--predict= se scrive (capitolo 5)          |
+| il permesso         | senza =--yes= nessun verbo che scrive è chiamato (capitolo 5)     |
 | il commit           | =CONCIONE_REV=, =CONCIONE_COUNT=, =CONCIONE_ROOT= (capitolo 9)    |
 
 * Il vocabolario di un verbo
@@ -100,7 +101,7 @@ check, con =concione-verb-check-batch=.
 * Il vocabolario delle composizioni
 
 Una composizione scrive Emacs Lisp e =plan=, =use=, =done=, =fail=,
-=send=, =pin=, =confirm=, =wait= (capitolo 7); una libreria che le aiuta
+=send=, =pin=, =wait= (capitolo 7); una libreria che le aiuta
 fa i suoi passi con =concione-plan=. Si provano con =concione-world=
 (capitolo 9).
 
