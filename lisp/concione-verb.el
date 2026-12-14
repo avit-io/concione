@@ -334,13 +334,18 @@ CONCIONE_VERB is set by the app of the flake, not by who calls it."
 (defun concione-verb-try (verb function argv &optional world env types)
   "What VERB, done by FUNCTION, gives when called with ARGV: (OUT ERR CODE).
 Nothing is run: WORLD answers, (:commands ((ARGV . ANSWER) ...) :files ((PATH
-. TEXT) ...)), each ANSWER (ok TEXT) or (err (exit CODE OUT ERR)).  ENV is the
+. TEXT) ...) :stdin TEXT), each ANSWER (ok TEXT) or (err (exit CODE OUT ERR)),
+and :stdin what the standard input holds, a secret word.  ENV is the
 environment, an alist of strings; TYPES as for `concione-verb-plan'.  For the
 tests of a script of verbs."
-  (seq-take (sinopia-effect-denote
-             (concione-verb-plan verb function (sinopia-script-input :argv argv :env env) types)
-             world)
-            3))
+  (let ((stdin (plist-get world :stdin)))
+    (seq-take (sinopia-effect-denote
+               (concione-verb-plan verb function (sinopia-script-input :argv argv :env env) types)
+               (if stdin
+                   (list :commands (plist-get world :commands)
+                         :files (cons (cons sinopia-effect-stdin stdin) (plist-get world :files)))
+                 world))
+              3)))
 
 (defun concione-verb-load (file)
   "Load the script of verbs FILE for its tests, without running it."

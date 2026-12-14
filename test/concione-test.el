@@ -727,6 +727,13 @@ writes them back after a change."
           (should (equal (concione-verb-check file) '(sinopia-effect-ask sinopia-effect-say))))
       (delete-file file))))
 
+(ert-deftest concione-verb-try-feeds-a-secret-word ()
+  (should (equal (concione-verb-try
+                  '(:name "v" :interface "1.0" :autonomy read :asks ((access string :doc "" :secret t)))
+                  (lambda (pairs _input) (concione-give (alist-get 'access pairs)))
+                  nil '(:stdin "TOKEN"))
+                 '("\"TOKEN\"\n" "" 0))))
+
 (ert-deftest concione-a-command-that-fails-is-given-to-the-verb-or-ends-it ()
   (let ((run (lambda (plan) (seq-take (sinopia-effect-denote plan '(:commands ((("false") . (err (exit 3 "o" "e\n")))))) 3))))
     (should (equal (funcall run (concione-ask '("false") #'concione-give)) '("" "e\nfalse: it exits with 3\n" 1)))
