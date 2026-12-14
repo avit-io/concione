@@ -11,10 +11,11 @@
 ;; verbs are bound.  Who gives them makes it theirs (see the flake: `lib.concione').
 ;;
 ;; A message is read, never evaluated:
-;;   (OBJECT/VERB (WORD . VALUE)...)   handed over to the flake of OBJECT
+;;   (OBJECT/VERB (at . REF) (WORD . VALUE)...)   handed over to the flake of OBJECT at REF
 ;;   (COMPOSITION (WORD . VALUE)...)   a function of the compositions
 ;;   (catalog)                         what there is
-;;   (verbs OBJECT)                    the verbs of OBJECT, and what each says of itself
+;;   (verbs OBJECT (at . REF))         the verbs of OBJECT at REF, and what each says of itself
+;; REF is a branch, a tag or a commit, and it is always said: no branch is taken for granted.
 ;;
 ;; What comes out is as for a verb.  The standard output is values only, a line of Lisp each,
 ;; to be read back: a step for each message, and last the value of the composition.
@@ -31,7 +32,7 @@
 ;; not known: the step is (unpredictable), and the dry run ends there, with 3.
 ;;
 ;; The pair `at' is not of the object but of the call: the commit, the branch or the tag at
-;; which the object is asked.  A branch or a tag, or the branch of the flake without `at', is
+;; which the object is asked.  It is always said.  A branch or a tag is
 ;; first made a commit, and the verb is described and called at that one: what it says of
 ;; itself is what runs, whatever is pushed meanwhile.  What a commit said of itself is not
 ;; asked again in the call.  The gateway speaks to verbs of interface 1.x, whose autonomy is
@@ -61,9 +62,10 @@
 
 (defconst concione-usage
   (concat "usage: concione [--dry-run | --yes | --confirm] < MESSAGES\n"
-          "       concione [--dry-run | --yes | --confirm] '(OBJECT/VERB (WORD . \"VALUE\")...)'\n"
+          "       concione [--dry-run | --yes | --confirm] '(OBJECT/VERB (at . \"REF\") (WORD . \"VALUE\")...)'\n"
           "       concione [--dry-run | --yes | --confirm] '(COMPOSITION (WORD . \"VALUE\")...)'\n"
-          "the message (catalog) lists what there is, and (verbs OBJECT) the verbs of OBJECT\n"
+          "the message (catalog) lists what there is, and (verbs OBJECT (at . REF)) the verbs\n"
+          "of OBJECT at REF, a branch, a tag or a commit: every message to an object says its at\n"
           "without --yes or --confirm nothing changes the world: a call that would is stopped\n"
           "before it does; --confirm asks before each step that would")
   "What is said to a call that is wrong.")
@@ -191,8 +193,8 @@ of the composition: the story has the steps.  If it fails, it tells why."
 
 (defun concione--commit (object url at k)
   "The plan that goes on with K of the commit at which AT of OBJECT is now.
-URL is the address of its flake, AT a branch, a tag or nil for the branch of
-the flake.  A whole commit is itself, and nothing is asked."
+URL is the address of its flake, AT a commit, a branch or a tag.  A whole
+commit is itself, and nothing is asked."
   (if (and at (string-match-p concione--rev at))
       (funcall k at)
     ;; --refresh: a branch is asked as it is now, not as nix last saw it.
@@ -204,7 +206,7 @@ the flake.  A whole commit is itself, and nothing is asked."
                                                                                      json :object-type 'alist)))))
                     (`(ok ,(and rev (pred stringp))) (funcall k rev))
                     (_ (concione-fail (format "%s: does not say the commit of %s"
-                                              object (or at "its branch")))))))))))
+                                              object at))))))))))
 
 (defun concione--describe (context url rev verb k)
   "The plan that goes on with K of what VERB of URL at REV says of itself.
@@ -295,7 +297,12 @@ symbols to strings or secrets.  The verb is first asked to describe itself."
         ((guard (not (concione--pairs-p pairs)))
          (concione-fail (format "%s/%s: the words are not (WORD . \"TEXT\"): %S" object verb pairs) 2))
         ;; `at' goes into the address of the flake: a text, never a secret.
-        ((guard (let ((at (assq 'at pairs))) (and at (not (stringp (cdr at))))))
+        ;; No branch is taken for granted: which commit a verb is asked at is always said.
+        ((guard (not (assq 'at pairs)))
+         (concione-fail (format "%s/%s: says no at: a branch, a tag or a commit, as (at . \"main\")"
+                                object verb)
+                        2))
+        ((guard (not (stringp (alist-get 'at pairs))))
          (concione-fail (format "%s/%s: at is not a text: %S" object verb (cdr (assq 'at pairs))) 2))
         (url
          (let* ((at (alist-get 'at pairs))
@@ -348,17 +355,18 @@ not asked anything, since asking runs it.")
         (seq-sort #'string< names)
       (error "Not a list of names: %s" json))))
 
-(defun concione-verbs (context object)
-  "The plan that says the verbs of OBJECT of CONTEXT, one a line, to be read back.
-Each is (verb OBJECT/VERB INTERFACE), with what the verb says of itself at the
-commit at which the branch of the flake is now; one whose description this
-gateway does not speak to is (verb OBJECT/VERB (wrong WHY))."
+(defun concione-verbs (context object at)
+  "The plan that says the verbs of OBJECT of CONTEXT at AT, one a line.
+They are to be read back.  AT is a branch, a tag or a commit.  Each is
+(verb OBJECT/VERB INTERFACE), with what the verb says of itself at the commit
+at which AT is now; one whose description this gateway does not speak to is
+(verb OBJECT/VERB (wrong WHY))."
   (let ((object (format "%s" object)))
     (pcase (cdr (assoc object (plist-get context :objects)))
       ('nil (concione-fail (format "%s: not in the catalog" object) 2))
       (url
        (concione--commit
-        object url nil
+        object url at
         (lambda (rev)
           (list (sinopia-effect-ask
                  (concione--quiet `("nix" "eval" "--json" "--impure" ,(concat (concione--at-url url rev) "#apps")
@@ -440,6 +448,21 @@ gateway does not speak to is (verb OBJECT/VERB (wrong WHY))."
                    (if (or (stringp value) (sinopia-secret-p value)) value (format "%S" value))))
            (seq-split words 2)))
 
+(defun concione--send-without-at (form)
+  "The first (send OBJECT VERB :WORD VALUE...) in FORM that has no :at, or nil.
+A library that is given `send' as a function is not seen here: the gateway
+refuses it all the same, when it is sent."
+  (pcase form
+    ((and `(send ,_ ,_ . ,words)
+          (guard (and (proper-list-p words)
+                      (not (seq-some (lambda (pair) (eq (car pair) :at)) (seq-split words 2))))))
+     form)
+    ((pred consp)
+     (named-let each ((rest form))
+       (cond ((not (consp rest)) nil)
+             ((concione--send-without-at (car rest)))
+             (t (each (cdr rest))))))))
+
 (defun concione--compositions (context forms)
   "The compositions that FORMS define, in CONTEXT: a result.
 Each is (NAME ARGS DOC).
@@ -457,6 +480,13 @@ what the commentary says, and the last three have CONTEXT."
        (pcase-dolist (`(,name ,args ,_) compositions)
          (when-let* ((nameless (seq-find (lambda (arg) (memq arg '(&rest &body &key))) args)))
            (error "%s: a message gives each word by its name, and %s has none" name nameless)))
+       ;; No branch is taken for granted: a send that says no :at is refused here, before
+       ;; anything is done, and not halfway, after a change.
+       (dolist (form forms)
+         (pcase form
+           (`(defun ,name ,_ . ,body)
+            (when-let* ((send (concione--send-without-at body)))
+              (error "%s: %S says no :at, a branch, a tag or a commit" name send)))))
        (eval `(cl-macrolet ((plan (&rest body) (cons 'sinopia-steps body)))
                 (cl-flet ((send (object verb &rest words)
                             (concione-send ',context object verb (concione--words words)))
@@ -506,14 +536,14 @@ is not given is nil."
 
 (defun concione--addressee (context message)
   "Who MESSAGE is for, in CONTEXT.
-One of (catalog), (verbs OBJECT), (composition COMPOSITION PAIRS),
+One of (catalog), (verbs OBJECT PAIRS), (composition COMPOSITION PAIRS),
 \(object OBJECT VERB PAIRS), or (err REASON): `not-a-message', or `unknown'
 with the head of the message."
   (pcase message
     ('(catalog) '(catalog))
-    ((and `(verbs ,(and object (pred symbolp)))
+    ((and `(verbs ,(and object (pred symbolp)) . ,pairs)
           (guard (assoc (symbol-name object) (plist-get context :objects))))
-     (list 'verbs object))
+     (list 'verbs object pairs))
     (`(,(and head (pred symbolp)) . ,pairs)
      (pcase (cons (assq head (plist-get context :compositions))
                   (split-string (symbol-name head) "/"))
@@ -534,7 +564,10 @@ with the head of the message."
   "The plan of MESSAGE in CONTEXT."
   (pcase-exhaustive (concione--addressee context message)
     ('(catalog) (list (sinopia-effect-out (concione--catalog context))))
-    (`(verbs ,object) (concione-verbs context object))
+    (`(verbs ,object ,pairs)
+     (pcase pairs
+       (`((at . ,(and at (pred stringp)))) (concione-verbs context object at))
+       (_ (concione-fail (format "verbs %s: says no at, as (verbs %s (at . \"main\"))" object object) 2))))
     (`(composition ,composition ,pairs) (concione--compose composition pairs))
     (`(object ,object ,verb ,pairs)
      (funcall (concione-send (append '(:direct t) context) object verb pairs) #'ignore))

@@ -51,7 +51,7 @@ apps.x86_64-linux = concione.lib.verbs pkgs {
 #+end_src
 
 Un'app fatta così porta =meta.concione = true=: è da lì che il gateway sa
-che è un verbo, quando gli si chiede =(verbs shop)=. Lo chiede solo per il
+che è un verbo, quando gli si chiede =(verbs shop (at . "main"))=. Lo chiede solo per il
 sistema su cui gira, e le altre app del flake non le tocca: chiederle
 vorrebbe dire lanciarle.
 
@@ -76,7 +76,7 @@ fatti di valori. Nessun flake, nessuna rete.
  "(defun release (service)
     \"The version of prod, with a v.\"
     (plan
-      (use version (send service 'version :env \"prod\"))
+      (use version (send service 'version :at \"main\" :env \"prod\"))
       (done (concat \"v\" version))))")
 #+end_src
 

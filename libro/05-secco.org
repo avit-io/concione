@@ -31,14 +31,14 @@ si fanno. Il passo dice =predicted= invece di =answered=.
   "(defun ship (service)
      \"Build the version of staging.\"
      (plan
-       (use version (send service 'version :env \"staging\"))
-       (send service 'build :version version)))
+       (use version (send service 'version :at \"main\" :env \"staging\"))
+       (send service 'build :at \"main\" :version version)))
 
    (defun rebuild (service)
      \"Build, and ask the version again.\"
      (plan
-       (use _ (send service 'build :version \"1.0\"))
-       (send service 'version :env \"staging\")))")
+       (use _ (send service 'build :at \"main\" :version \"1.0\"))
+       (send service 'version :at \"main\" :env \"staging\")))")
 
 (concione-world "(ship (service . \"shop\"))" :objects (list shop)
                 :compositions compositions :options '("--dry-run"))

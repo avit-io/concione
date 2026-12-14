@@ -21,7 +21,7 @@ Oltre a =plan=, =use=, =done= e =fail=, parla agli oggetti con tre:
 
 | forma                            | dà                                         |
 |----------------------------------+--------------------------------------------|
-| =(send OGGETTO VERBO :PAROLA VALORE...)= | la risposta del verbo              |
+| =(send OGGETTO VERBO :at RIF :PAROLA VALORE...)= | la risposta del verbo a RIF |
 | =(pin OGGETTO RAMO)=             | il commit a cui è ora il ramo              |
 | =(wait SECONDI)=                 | niente: aspetta; a secco non aspetta       |
 
