@@ -1,0 +1,150 @@
+#+title: Il verbo
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+* Ciò che un repository sa fare
+
+Un verbo è un'app del flake del suo repository, e gira lì: legge quel
+repository, a quel commit, da dovunque lo si chiami. Dice di sé
+un'/interfaccia/, che è un dato:
+
+#+begin_src emacs-lisp
+(defconst version-verb
+  '(:name "version" :interface "1.0" :autonomy read
+    :doc "La versione per un ambiente."
+    :asks ((env string :doc "l'ambiente"))
+    :gives string))
+#+end_src
+
+#+RESULTS:
+: version-verb
+
+=:asks= sono le parole che chiede, ciascuna col suo tipo e un testo per
+chi legge; =:gives= il tipo di ciò che dà. =:autonomy= dice se il verbo
+/legge/ soltanto o se /scrive/, cioè cambia qualcosa: il capitolo 5 mostra
+che cosa ne fa il secco.
+
+Il resto è una funzione dalle parole al piano di Sinopia. Questa dà la
+versione; =concione-give= è il modo di dare un valore.
+
+#+begin_src emacs-lisp
+(defun version-plan (pairs _input)
+  "The version for the environment of PAIRS."
+  (concione-give (concat "1.0-" (alist-get 'env pairs))))
+
+(defun try-verb (verb function &rest argv)
+  "What VERB, done by FUNCTION, gives when called with ARGV: (OUT ERR CODE)."
+  (seq-take (sinopia-effect-denote
+             (concione-verb-plan verb function (sinopia-script-input :argv argv)))
+            3))
+#+end_src
+
+#+RESULTS:
+: try-verb
+
+* Chiamarlo
+
+Le parole arrivano come =PAROLA=VALORE=, come sulla riga di comando.
+
+#+begin_src emacs-lisp
+(try-verb version-verb #'version-plan "env=staging")
+#+end_src
+
+#+RESULTS:
+: ("\"1.0-staging\"
+: " "" 0)
+
+Una chiamata sbagliata, una parola che manca o una che il verbo non
+chiede, non fa niente e dice perché: codice 2.
+
+#+begin_src emacs-lisp
+(list (try-verb version-verb #'version-plan)
+      (try-verb version-verb #'version-plan "env=staging" "moon=full"))
+#+end_src
+
+#+RESULTS:
+: (("" "version: missing-word env (asks: env)
+: " 2) ("" "version: unknown-word moon (asks: env)
+: " 2))
+
+* Che cosa dice di sé
+
+Con =describe= un verbo non fa niente: dà la sua interfaccia. È così che
+il gateway sa che cosa chiede e che cosa dà, prima di chiamarlo.
+
+#+begin_src emacs-lisp
+(car (read-from-string (car (try-verb version-verb #'version-plan "describe"))))
+#+end_src
+
+#+RESULTS:
+: (:name "version" :interface "1.0" :autonomy read :doc "La versione per un ambiente." :asks ((env string :doc "l'ambiente")) :gives string)
+
+Un'interfaccia che non regge è il verbo a essere sbagliato, non chi lo
+chiama: codice 1. Una parola scritta senza tipo, per esempio:
+
+#+begin_src emacs-lisp
+(try-verb '(:name "v" :interface "1.0" :autonomy read :asks ((env "l'ambiente")))
+          #'version-plan "env=staging")
+#+end_src
+
+#+RESULTS:
+: ("" "[ERROR] v: (env \"l'ambiente\") is not a word: (NAME TYPE :doc TEXT), and :secret t if it is
+: " 1)
+
+* Un verbo che scrive
+
+Un verbo che scrive fa i suoi cambiamenti con =sinopia-effect-run=, e ciò
+che legge con =sinopia-effect-ask=: è questa distinzione a rendere
+possibile il secco. Questo pubblica un'immagine, e dà dove l'ha messa.
+
+#+begin_src emacs-lisp
+(defconst publish-verb
+  '(:name "publish" :interface "1.0" :autonomy write
+    :doc "Pubblica l'immagine di una versione."
+    :asks ((version string :doc "la versione"))
+    :gives string))
+
+(defun publish-plan (pairs _input)
+  "Push the image of the version of PAIRS, and give where it is."
+  (let ((image (concat "registry.example/shop:" (alist-get 'version pairs))))
+    (list (sinopia-effect-run
+           (list "docker" "push" image)
+           (lambda (result)
+             (if (eq (car result) 'ok)
+                 (concione-give image)
+               (concione-fail (format "[ERROR] %s not pushed" image))))))))
+#+end_src
+
+#+RESULTS:
+: publish-plan
+
+Con =--predict= il verbo non spinge niente: racconta che cosa farebbe e
+dà ciò che darebbe, come se fosse andato bene. È ciò che il gateway gli
+chiede a secco (capitolo 5).
+
+#+begin_src emacs-lisp
+(try-verb publish-verb #'publish-plan "version=1.0" "--predict")
+#+end_src
+
+#+RESULTS:
+: ("\"registry.example/shop:1.0\"
+: " "would run docker push registry.example/shop\\:1.0
+: " 0)
+
+Un verbo che dice =read= e prova a scrivere non scrive: il suo piano è
+tenuto a leggere (=sinopia-effect-reading=), e il tentativo è un errore
+suo.
+
+#+begin_src emacs-lisp
+(try-verb (plist-put (copy-sequence publish-verb) :autonomy 'read)
+          #'publish-plan "version=1.0")
+#+end_src
+
+#+RESULTS:
+: ("" "refused, this only reads: run docker push registry.example/shop\\:1.0
+: " 1)
+
+* Ciò che non sa
+
+Un verbo non sa quali ambienti ci sono, a che cosa serve la sua risposta,
+né chi viene dopo. È ciò che non sa a tenerlo fermo: lo si può chiamare
+da una composizione, da un terminale o da Emacs, e risponde lo stesso.

@@ -1,0 +1,112 @@
+#+title: Le composizioni
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+* Un defun
+
+Una composizione è un =defun= del file delle composizioni. Il suo valore
+sono /passi/ (=sinopia-steps=): una riga per passo, =(use NOME PASSI)=, e
+l'ultima che li chiude.
+
+#+begin_src emacs-lisp :eval no
+(defun ship (service env)
+  "Bring to ENV the last commit of its branch."
+  (plan
+    (use at      (pin service env))
+    (use version (send service 'version :at at :env env))
+    (use image   (send service 'build   :at at :version version))
+    (use _       (confirm (format "publish %s?" image)))
+    (send service 'publish :at at :image image)))
+#+end_src
+
+Oltre a =plan=, =use=, =done= e =fail=, parla agli oggetti con quattro:
+
+| forma                            | dà                                         |
+|----------------------------------+--------------------------------------------|
+| =(send OGGETTO VERBO :PAROLA VALORE...)= | la risposta del verbo              |
+| =(pin OGGETTO RAMO)=             | il commit a cui è ora il ramo              |
+| =(confirm TESTO)=                | va avanti solo se la chiamata dice =--yes= |
+| =(wait SECONDI)=                 | niente: aspetta; a secco non aspetta       |
+
+Il resto è Lisp: ciò che decide su un valore è un =if= o un =cond= di
+passi, un ciclo è una funzione che richiama sé stessa. Un messaggio la
+chiama per nome, con le sue parole per nome: =(ship (service . "shop")
+(env . "prod"))=.
+
+* Un giro intero
+
+#+begin_src emacs-lisp
+(defconst shop
+  (concione-world-object
+   "shop"
+   '((:name "version" :autonomy read :gives string
+      :asks ((env string :doc "l'ambiente")))
+     (("env=prod") . "1.0"))
+   '((:name "build" :autonomy write :gives string
+      :asks ((version string :doc "la versione")))
+     (("version=1.0") . "shop:1.0"))))
+
+(defconst compositions
+  "(defun ship (service env)
+     \"Build what ENV wants, after a confirmation.\"
+     (plan
+       (use at      (pin service \"main\"))
+       (use version (send service 'version :at at :env env))
+       (use _       (confirm (format \"build %s?\" version)))
+       (send service 'build :at at :version version)))
+
+   (defun greet (name &optional greeting)
+     \"Greet NAME, with GREETING or hello.\"
+     (plan (done (concat (or greeting \"hello\") \" \" name))))")
+
+(concione-world "(ship (service . \"shop\") (env . \"prod\"))"
+                :objects (list shop) :compositions compositions :options '("--yes"))
+#+end_src
+
+#+RESULTS:
+: ("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
+: (step (shop/version (at . \"0000000000000000000000000000000000000000\") (env . \"prod\")) (answered \"1.0\"))
+: (step (confirm \"build 1.0?\") (answered t))
+: (step (shop/build (at . \"0000000000000000000000000000000000000000\") (version . \"1.0\")) (answered \"shop:1.0\"))
+: (done \"shop:1.0\")
+: " "" 0)
+
+Senza =--yes= si ferma alla conferma, prima di costruire: chi chiama deve
+dire di sì, e finché non lo dice la chiamata è sbagliata: codice 2.
+
+#+begin_src emacs-lisp
+(concione-world "(ship (service . \"shop\") (env . \"prod\"))"
+                :objects (list shop) :compositions compositions)
+#+end_src
+
+#+RESULTS:
+: ("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
+: (step (shop/version (at . \"0000000000000000000000000000000000000000\") (env . \"prod\")) (answered \"1.0\"))
+: " "build 1.0?: again with --yes, or try with --dry-run
+: " 2)
+
+* Le parole
+
+Le parole dopo =&optional= si possono omettere, e valgono =nil=. Una
+parola che la composizione non chiede, o una che manca, è un messaggio
+sbagliato.
+
+#+begin_src emacs-lisp
+(seq-map (lambda (text) (concione-world text :compositions compositions))
+         '("(greet (name . \"shop\"))"
+           "(greet (name . \"shop\") (greeting . \"ciao\"))"
+           "(greet (moon . \"full\"))"))
+#+end_src
+
+#+RESULTS:
+: (("(done \"hello shop\")
+: " "" 0) ("(done \"ciao shop\")
+: " "" 0) ("" "greet: asks name [greeting]
+: " 2))
+
+* Dove stanno
+
+Le composizioni sono codice, e il loro file è fidato come uno script.
+Chi lo scrive è chi usa il motore (capitolo 9): il motore non ne ha
+nessuna. Una libreria che parla agli oggetti non ha i quattro: li riceve
+come argomenti, =(shop-release #'send service)=, e fa i suoi passi con
+=sinopia-steps=, che è =plan=.

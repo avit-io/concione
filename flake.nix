@@ -3,12 +3,30 @@
 
   inputs.sinopia.url = "github:avit-io/sinopia";
   inputs.nixpkgs.follows = "sinopia/nixpkgs";
+  # From bottega only Ocra, for the colours of the site: the one Sinopia has.
+  inputs.bottega.follows = "sinopia/bottega";
 
-  outputs = { self, nixpkgs, sinopia }:
+  outputs = { self, nixpkgs, sinopia, bottega }:
     let
       # ponytail: x86_64-linux only, like Sinopia; genAttrs over systems when needed.
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; overlays = [ self.overlays.default ]; };
+
+      # The site: the book (libro/), a page a chapter, with Org's own HTML export, in the colours
+      # of Ocra (make site). Nothing is evaluated: the answers are in the files.
+      site = pkgs.runCommand "concione-site"
+        {
+          nativeBuildInputs = [ pkgs.emacs-nox pkgs.gnumake ];
+          src = pkgs.lib.fileset.toSource {
+            root = ./.;
+            fileset = pkgs.lib.fileset.unions [ ./libro ./site ./tools/sito.el ./Makefile ];
+          };
+        } ''
+        export HOME=$TMPDIR
+        cp -r $src src && chmod -R u+w src && cd src
+        make site OCRA=${bottega}/lisp
+        cp -r _build/concione $out
+      '';
     in
     {
       # The engine as a package of every Emacs: (require 'concione), (require 'ob-concione).
@@ -71,14 +89,20 @@
             meta.description = "The verb ${name}";
           });
 
-      packages.${system}.default = pkgs.emacs-nox.pkgs.concione;
+      packages.${system} = {
+        default = pkgs.emacs-nox.pkgs.concione;
+        # nix build .#site → the book as a site (https://avit-io.github.io/concione/)
+        inherit site;
+      };
 
       checks.${system} = {
+        inherit site;
         # No warning is let through, and the laws as tests.
         lisp = pkgs.runCommand "concione-test-lisp"
           { nativeBuildInputs = [ (self.lib.emacs pkgs) ]; } ''
           export HOME=$TMPDIR
-          cp -r ${./lisp} lisp && cp -r ${./test} test && chmod -R u+w .
+          cp -r ${./lisp} lisp && cp -r ${./test} test && cp -r ${./libro} libro && cp -r ${./tools} tools
+          chmod -R u+w .
           emacs --batch -Q -L lisp --eval '(setq byte-compile-error-on-warn t)' \
             -f batch-byte-compile lisp/*.el
           rm -f lisp/*.elc

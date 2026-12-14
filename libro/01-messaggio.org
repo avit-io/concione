@@ -1,0 +1,108 @@
+#+title: Il messaggio
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+* Un dato
+
+Un messaggio è una lista di Lisp: a chi va, e le sue parole, ciascuna
+una coppia.
+
+#+begin_src lisp-data :eval no
+(shop/version (env . "staging"))
+#+end_src
+
+=shop= è un oggetto, =version= uno dei suoi verbi, =env= una parola e
+="staging"= il suo valore. ConciOne lo /legge/, e basta: non lo valuta
+mai. Una parola che sembra codice resta un dato.
+
+#+begin_src emacs-lisp
+(concione-messages "(shop/version (env . (delete-file \"/\")))")
+#+end_src
+
+#+RESULTS:
+: (ok ((shop/version (env delete-file "/"))))
+
+Letto, non ha fatto niente. Che non sia un messaggio buono, perché un
+valore è un testo, lo dice il gateway quando lo riceve (più sotto).
+
+Un testo può portarne più d'uno, in ordine; dopo l'ultimo solo spazi e
+commenti. Ciò che non si legge è un errore, e dice da dove:
+
+#+begin_src emacs-lisp
+(list (concione-messages "(catalog) ; che cosa c'è\n(verbs shop)")
+      (concione-messages "(shop/version (env . \"staging\")"))
+#+end_src
+
+#+RESULTS:
+: ((ok ((catalog) (verbs shop))) (err "(shop/version (env . \"staging\")"))
+
+* A chi va
+
+Un messaggio ha quattro forme, e il gateway sa sempre a chi va:
+
+| messaggio                      | va a                                            |
+|--------------------------------+-------------------------------------------------|
+| =(OGGETTO/VERBO (PAROLA . VALORE)...)= | il verbo di quell'oggetto, nel suo flake |
+| =(COMPOSIZIONE (PAROLA . VALORE)...)=  | una composizione (capitolo 7)           |
+| =(catalog)=                    | che cosa c'è: oggetti e composizioni            |
+| =(verbs OGGETTO)=              | i verbi di un oggetto, e che cosa dicono di sé  |
+
+Gli esempi del libro parlano a un oggetto fatto di valori, =shop=, che
+ha un verbo: =version=, che per =staging= dà ="1.0"=.
+
+#+begin_src emacs-lisp
+(defconst shop
+  (concione-world-object
+   "shop"
+   '((:name "version" :autonomy read :gives string
+      :asks ((env string :doc "l'ambiente")))
+     (("env=staging") . "1.0"))))
+
+(concione-world "(catalog)" :objects (list shop))
+#+end_src
+
+#+RESULTS:
+: ("(object shop \"git+file:///shop\")
+: " "" 0)
+
+Che cosa sa fare =shop= lo dice lui: =(verbs shop)= chiede al suo flake
+quali app sono verbi, e a ciascuno che cosa dice di sé.
+
+#+begin_src emacs-lisp
+(concione-world "(verbs shop)" :objects (list shop))
+#+end_src
+
+#+RESULTS:
+: ("(verb shop/version (:name \"version\" :autonomy read :gives string :asks ((env string :doc \"l'ambiente\")) :interface \"1.0\"))
+: " "" 0)
+
+E il messaggio:
+
+#+begin_src emacs-lisp
+(concione-world "(shop/version (env . \"staging\"))" :objects (list shop))
+#+end_src
+
+#+RESULTS:
+: ("(step (shop/version (env . \"staging\")) (answered \"1.0\"))
+: " "" 0)
+
+Ciò che esce è una lista di tre: l'uscita standard, l'errore standard e
+il codice. Il capitolo 4 dice perché proprio così.
+
+* Ciò che non è un messaggio
+
+Il gateway guarda la forma prima di fare qualunque cosa. Un valore che
+non è un testo, un oggetto che non c'è, una forma che non è nessuna delle
+quattro: niente parte, e il codice è 2.
+
+#+begin_src emacs-lisp
+(seq-map (lambda (text) (concione-world text :objects (list shop)))
+         '("(shop/version (env . (delete-file \"/\")))"
+           "(moon/version (env . \"staging\"))"
+           "\"shop\""))
+#+end_src
+
+#+RESULTS:
+: (("" "not a message: (not-pairs ((env delete-file \"/\")))
+: " 2) ("" "not a message: (unknown moon/version)
+: " 2) ("" "not a message: (not-a-message \"shop\")
+: " 2))

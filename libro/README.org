@@ -1,0 +1,60 @@
+#+title: Parlare in piazza
+#+subtitle: Messaggi a repository che rispondono da sé
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+Una concione era il discorso fatto al popolo raccolto in piazza: uno
+parla, molti ascoltano, e ciascuno risponde per sé. Qui in piazza ci sono
+i repository. Ognuno sa fare poche cose, i suoi /verbi/, e le fa per sé:
+a quel commit, con quel codice, senza sapere chi lo chiama né perché.
+
+ConciOne è chi parla. Manda a un repository un messaggio, lega la
+risposta di uno nella domanda dell'altro, e dice ogni passo come una riga
+di Lisp. È scritto sopra [[https://github.com/avit-io/sinopia][Sinopia]], da cui prende i piani: per questo
+ogni giro si può fare a secco, e un cambiamento si legge come la sua
+previsione prima di farlo.
+
+* Un'idea sola
+
+#+begin_quote
+Un messaggio a un oggetto, a un commit, dà un valore. Ogni passo è una
+riga di Lisp. Il giro è un piano, e un piano si legge prima di farlo.
+#+end_quote
+
+Tutto il resto discende da qui: i tipi delle parole, il secco, il commit
+fermo, il segreto, le composizioni. Se una parte del libro sembra
+un'aggiunta, è un difetto: va detto.
+
+* Come leggerlo
+
+Con Emacs aperto. Sotto ogni esempio c'è ciò che Emacs ha risposto
+(=#+RESULTS:=); non l'ha scritto nessuno a mano, e un test controlla che
+sia ancora vero. Con =C-c C-c= dentro un esempio lo valuti tu. Gli esempi non usano nix né la rete: gli oggetti sono
+fatti di valori (=concione-world=), e il gateway non se ne accorge.
+
+* I capitoli
+
+1. [[file:01-messaggio.org][Il messaggio]]: un dato che si legge, e non si valuta mai.
+2. [[file:02-verbo.org][Il verbo]]: ciò che un repository sa fare, e dice di sé.
+3. [[file:03-tipi.org][I tipi delle parole]]: un verbo dice che cosa chiede, e lo controlla.
+4. [[file:04-uscita.org][Che cosa esce]]: valori, racconto, e un codice.
+5. [[file:05-secco.org][A secco]]: il giro letto prima di farlo, fin dove si vede.
+6. [[file:06-commit.org][Un commit solo]]: ciò che un verbo dice di sé è ciò che gira.
+7. [[file:07-composizioni.org][Le composizioni]]: messaggi legati, in Lisp.
+8. [[file:08-segreto.org][Il segreto]]: un dato come gli altri, che non si vede mai.
+9. [[file:09-farlo-proprio.org][Farlo proprio]]: il motore, e chi lo estende.
+10. [[file:10-emacs.org][In Emacs]]: un blocco Org è un messaggio, e la sua risposta un dato.
+
+* La guida
+
+[[file:guida.org][La guida]] non è un capitolo e non ha numero. I capitoli dicono perché;
+la guida dice che cosa scrivere, caso per caso: offrire un verbo, legare
+due verbi, un giro in una pipeline. A ogni passo rimanda al capitolo che
+lo spiega.
+
+* Che cosa non è
+
+Non è un orchestratore: non tiene stato fra un giro e l'altro, e non
+decide niente che una composizione non dica. Non è un sistema di tipi: i
+tipi delle parole si controllano quando arrivano, non prima. E non sa
+nulla di nessun repository in particolare: chi lo usa gli dà un catalogo
+e le sue composizioni, e lo fa suo.

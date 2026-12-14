@@ -1,0 +1,98 @@
+#+title: Che cosa esce
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+* Tre posti
+
+Un programma ha tre modi di dire qualcosa: l'uscita standard, l'errore
+standard e il codice con cui esce. Un verbo e il gateway li usano allo
+stesso modo, e ciascuno per una cosa sola.
+
+| dove            | che cosa                                                       |
+|-----------------+----------------------------------------------------------------|
+| uscita standard | solo valori, una riga di Lisp ciascuno, da rileggere con =read= |
+| errore standard | il racconto, per chi guarda: ciò che succede, e perché è fallito |
+| codice          | com'è finita                                                   |
+
+| codice | vuol dire                                               |
+|--------+---------------------------------------------------------|
+|      0 | fatto                                                   |
+|      1 | fallito                                                 |
+|      2 | il messaggio di chi chiama è sbagliato: niente è stato fatto |
+|      3 | a secco, non si vede oltre (capitolo 5)                 |
+
+Un verbo dà /un/ valore. Il gateway dà un passo per messaggio, e per
+ultimo il valore della composizione. Chi fallisce non dà niente: lo
+dicono il codice e il racconto.
+
+* Il racconto
+
+Ciò che i comandi di un verbo stampano mentre lavorano, una compilazione,
+un push, un diff, è racconto: va sull'errore standard, e chi guarda lo
+vede man mano. È la regola di Sinopia (capitolo 5 del suo libro), e vale
+per ogni comando.
+
+Qui un oggetto con due verbi: =build=, che scrive, e =count=, che legge
+e dà un numero.
+
+#+begin_src emacs-lisp
+(defconst shop
+  (concione-world-object
+   "shop"
+   '((:name "build" :autonomy write :gives string
+      :asks ((version string :doc "la versione")))
+     (("version=1.0") . "shop:1.0")
+     (("version=2.0") . (fails 1 "step 1/3\nno space left on device\n")))
+   '((:name "count" :autonomy read :gives nat)
+     (() . 7))))
+
+(concione-world "(shop/build (version . \"1.0\"))" :objects (list shop))
+#+end_src
+
+#+RESULTS:
+: ("(step (shop/build (version . \"1.0\")) (answered \"shop:1.0\"))
+: " "" 0)
+
+Se fallisce, l'uscita resta vuota: ciò che è successo è nel racconto, e il
+codice dice com'è finita.
+
+#+begin_src emacs-lisp
+(concione-world "(shop/build (version . \"2.0\"))" :objects (list shop))
+#+end_src
+
+#+RESULTS:
+: ("" "step 1/3
+: no space left on device
+: " 1)
+
+* Il valore, col suo tipo
+
+=count= dice che dà un =nat=: il gateway legge la risposta con quel tipo,
+e il passo ha il numero, non il testo.
+
+#+begin_src emacs-lisp
+(car (read-from-string (car (concione-world "(shop/count)" :objects (list shop)))))
+#+end_src
+
+#+RESULTS:
+: (step (shop/count) (answered 7))
+
+Un verbo che dà qualcosa che non è del suo tipo, o che non dà un valore
+solo, non ha risposto: il giro finisce con 1. Ciò che ha stampato non si
+ripete, perché potrebbe essere un segreto.
+
+#+begin_src emacs-lisp
+(let ((liar (concione-world-object
+             "shop" '((:name "count" :autonomy read :gives nat) (() . "seven")))))
+  (concione-world "(shop/count)" :objects (list liar)))
+#+end_src
+
+#+RESULTS:
+: ("" "[ERROR] shop/count did not give one value of nat
+: " 1)
+
+* Perché così
+
+Perché chi legge l'uscita è spesso un altro programma: Emacs, una
+pipeline, un'altra composizione. Se sull'uscita ci sono solo valori,
+=read= basta, e un giro intero si rilegge come dato. Il racconto resta
+per chi guarda, e il codice per chi deve decidere se andare avanti.

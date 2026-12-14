@@ -1,0 +1,92 @@
+#+title: I tipi delle parole
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+* Un tipo è un nome
+
+Ci sono =string= e =nat=. Gli altri li dichiara il repository, come dati:
+
+#+begin_src emacs-lisp
+(defconst shop-types
+  '((environment (staging) (prod))
+    (commit :string (= 40 (any "0-9a-f")))
+    (target (branch (name string)) (commit (rev commit)))))
+#+end_src
+
+#+RESULTS:
+: shop-types
+
+=environment= e =target= sono /somme/: un valore è uno dei loro
+costruttori, con i suoi campi. =commit= è una stringa che tiene una
+forma, scritta in =rx=: la forma è la sua invariante.
+
+* Dal testo al valore
+
+Sulla riga di comando ogni valore è testo. Il tipo dice come leggerlo: una
+stringa è sé stessa, un =nat= le sue cifre, un valore di una somma è Lisp,
+letto e mai valutato.
+
+#+begin_src emacs-lisp
+(list (concione-type-read 'nat shop-types "3")
+      (concione-type-read 'environment shop-types "staging")
+      (concione-type-read 'target shop-types "(branch \"main\")")
+      (concione-type-read 'commit shop-types (make-string 40 ?a)))
+#+end_src
+
+#+RESULTS:
+: ((ok 3) (ok (staging)) (ok (branch "main")) (ok "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
+
+Ciò che non è del tipo non entra:
+
+#+begin_src emacs-lisp
+(list (concione-type-read 'nat shop-types "tre")
+      (concione-type-read 'environment shop-types "moon")
+      (concione-type-read 'commit shop-types "abc"))
+#+end_src
+
+#+RESULTS:
+: ((err nat) (err environment) (err commit))
+
+* Nel verbo
+
+Un verbo dice il tipo di ogni parola, e la sua funzione riceve il valore,
+non il testo: per una somma, il costruttore coi suoi campi.
+
+#+begin_src emacs-lisp
+(seq-take
+ (sinopia-effect-denote
+  (concione-verb-plan
+   '(:name "deploy" :interface "1.0" :autonomy read
+     :asks ((env environment :doc "dove") (what target :doc "che cosa")))
+   (lambda (pairs _input) (concione-give pairs))
+   (sinopia-script-input :argv '("env=prod" "what=(branch \"main\")"))
+   shop-types))
+ 3)
+#+end_src
+
+#+RESULTS:
+: ("((env prod) (what branch \"main\"))
+: " "" 0)
+
+Una parola che non è del suo tipo è una chiamata sbagliata, e il verbo non
+parte:
+
+#+begin_src emacs-lisp
+(seq-take
+ (sinopia-effect-denote
+  (concione-verb-plan
+   '(:name "deploy" :interface "1.0" :autonomy read :asks ((env environment :doc "dove")))
+   (lambda (pairs _input) (concione-give pairs))
+   (sinopia-script-input :argv '("env=moon"))
+   shop-types))
+ 3)
+#+end_src
+
+#+RESULTS:
+: ("" "deploy: env=moon is not environment
+: " 2)
+
+* E indietro
+
+Anche ciò che un verbo dà ha un tipo, =:gives=, e il gateway lo legge con
+quello: una composizione riceve un valore, non un testo da interpretare.
+Il capitolo 4 lo mostra dal lato del gateway.

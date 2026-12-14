@@ -1,0 +1,89 @@
+#+title: Farlo proprio
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+* Il motore e chi lo estende
+
+Il motore non conosce nessun repository e nessuna procedura. Chi lo usa
+gli dà due file, e ne fa un comando suo:
+
+| che cosa         | che cos'è                                          |
+|------------------+----------------------------------------------------|
+| il catalogo      | gli oggetti, e dove sta il loro flake              |
+| le composizioni  | un file di =defun=                                 |
+| una libreria     | ciò che le composizioni richiedono, sul =loadPath= |
+
+#+begin_src nix :eval no
+concione.lib.concione pkgs {
+  catalog = ./catalog.eld;           # ((shop . "git+ssh://git.example/shop"))
+  compositions = ./compositions.el;
+  loadPath = [ ./lisp ];
+}
+#+end_src
+
+dà un pacchetto con =bin/concione=, che risponde con quegli oggetti e
+quelle composizioni, e con nient'altro.
+
+* I verbi di un repository
+
+Un repository offre i suoi verbi come app del suo flake. Lo script è uno
+solo, e finisce con =concione-verb-main=; ogni app ne fa un verbo.
+
+#+begin_src emacs-lisp :eval no
+;;; verbs.el --- The verbs of shop  -*- lexical-binding: t; -*-
+(require 'concione-verb)
+
+(concione-verb-main
+ `(((:name "version" :interface "1.0" :autonomy read
+     :doc "La versione per un ambiente."
+     :asks ((env string :doc "l'ambiente"))
+     :gives string)
+    . ,(lambda (pairs input)
+         (let ((count (or (concione-get "CONCIONE_COUNT" (sinopia-script-input-env input)) "0")))
+           (concione-give (format "1.0.%s-%s" count (alist-get 'env pairs))))))))
+#+end_src
+
+#+begin_src nix :eval no
+apps.x86_64-linux = concione.lib.verbs pkgs {
+  inherit self;
+  script = ./verbs.el;
+  names = [ "version" ];
+};
+#+end_src
+
+L'app sa di sé il commit (=CONCIONE_REV=), quanti ne sono venuti prima
+(=CONCIONE_COUNT=) e dove sta il sorgente (=CONCIONE_ROOT=): risponde per
+quel repository, a quel commit, da dovunque la si lanci.
+
+* Provare le proprie composizioni
+
+Un file di composizioni è codice, e si prova come il libro: con oggetti
+fatti di valori. Nessun flake, nessuna rete.
+
+#+begin_src emacs-lisp
+(concione-world
+ "(release (service . \"shop\"))"
+ :objects (list (concione-world-object
+                 "shop"
+                 '((:name "version" :autonomy read :gives string
+                    :asks ((env string :doc "l'ambiente")))
+                   (("env=prod") . "1.0"))))
+ :compositions
+ "(defun release (service)
+    \"The version of prod, with a v.\"
+    (plan
+      (use version (send service 'version :env \"prod\"))
+      (done (concat \"v\" version))))")
+#+end_src
+
+#+RESULTS:
+: ("(step (shop/version (env . \"prod\")) (answered \"1.0\"))
+: (done \"v1.0\")
+: " "" 0)
+
+* Che cosa resta fuori
+
+Il motore non sa dove stanno i registri, i cluster o gli ambienti, né
+come si entra in un posto: sono verbi di chi li ha. Un'estensione li
+scrive una volta, come una libreria di verbi (un =login=, una copia di
+lavoro), e li offre ai suoi repository. Il motore resta quello: legge
+messaggi, chiama verbi a un commit, e dice ogni passo.
