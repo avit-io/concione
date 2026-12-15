@@ -518,6 +518,8 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                      ("(when (two :n x) (two :n \"2\") (concat x \"!\"))" . "1!")
                      ("(prog1 (two :n x) (two :n \"2\"))" . "1")
                      ("(pcase (two :n x) (\"1\" (two :n \"one\")) (_ \"other\"))" . "one")
+                     ;; A body that is reached by more than one way, which pcase puts in a lambda.
+                     ("(pcase (list x x \"c\") (`(,a ,b \"d\") (two :n a)) ((and `(,a ,b ,c) (guard (equal a \"9\"))) (two :n c)) (_ (two :n (concat x \"-\")) (two :n (concat x \"+\")) (list x (two :n \"z\"))))" . ("1" "z"))
                      ("(let* ((shop \"shop\")) (two :n x) (length (pin shop \"main\")))" . 40)
                      ("(let ((seen 0)) (two :n x) (setq seen (1+ seen)) (two :n x) (mapcar (lambda (n) (+ n seen)) '(1)))" . (2))))
       (should (equal (list body (read (funcall value body))) (list body (list 'done expected)))))))

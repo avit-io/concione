@@ -596,7 +596,7 @@ evaluated, in order, and every composition is checked before anything is done."
          (when-let* ((nameless (seq-find (lambda (arg) (memq arg '(&rest &body &key))) args)))
            (error "%s: a message gives each word by its name, and %s has none" name nameless)))
        (dolist (form forms) (eval form t))
-       (let* ((expanded (seq-map (pcase-lambda (`(,_ ,name ,_ . ,body)) (cons name (macroexpand-all (macroexp-progn body))))
+       (let* ((expanded (seq-map (pcase-lambda (`(,_ ,name ,_ . ,body)) (cons name (concione-lang-expand (macroexp-progn body))))
                                  defuns))
               (scope (lambda (bodies) (concione--scope (append (list :compositions listed :bodies bodies) context))))
               ;; Who calls a composition is one: again, until no other is found.

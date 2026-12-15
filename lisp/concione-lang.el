@@ -107,6 +107,34 @@ likes, as the body of a `lambda'."
       (pcase-let ((`(,in-order . ,hidden) (concione-lang--parts scope form)))
         (seq-some (lambda (part) (concione-lang-calls-p scope part)) (append in-order hidden)))))
 
+(defun concione-lang--in-place (form bodies)
+  "FORM with each call of one of BODIES as a `let' of its body.
+BODIES are (NAME ARGS . BODY), each."
+  (pcase form
+    ((or (pred atom) `(quote . ,_)) form)
+    ((and `(funcall ,name . ,arguments) (let `(,_ ,args . ,body) (assq name bodies)))
+     `(let ,(seq-mapn #'list args (concione-lang--in-place arguments bodies)) ,@body))
+    (`(,first . ,rest)
+     (cons (concione-lang--in-place first bodies) (concione-lang--in-place rest bodies)))))
+
+(defun concione-lang-expand (form)
+  "FORM with its macros expanded, as the other functions of the language want it.
+`pcase' makes a `lambda' of a body that it reaches by more than one way, under a
+name that is in no source: each goes back where it is called."
+  (named-let expand ((form (macroexpand-all form)))
+    (pcase form
+      ((or (pred atom) `(quote . ,_)) form)
+      (`(,(and head (or 'let 'let*)) ,(and bindings (pred proper-list-p)) . ,body)
+       (let* ((made (seq-filter (lambda (binding)
+                                  (pcase binding
+                                    (`(,(and name (pred symbolp)) (function (lambda . ,_)))
+                                     (not (eq name (intern-soft (symbol-name name)))))))
+                                bindings))
+              (bodies (seq-map (pcase-lambda (`(,name (,_ (,_ ,args . ,body)))) `(,name ,args ,@(expand body))) made)))
+         `(,head ,(expand (seq-difference bindings made #'eq))
+                 ,@(concione-lang--in-place (expand body) bodies))))
+      (`(,first . ,rest) (cons (expand first) (expand rest))))))
+
 ;;;; What is wrong, before anything is run
 
 (defun concione-lang-args (args)
