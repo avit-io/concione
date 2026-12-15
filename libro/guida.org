@@ -11,14 +11,14 @@ Dalla riga di comando, con il =concione= di chi l'ha fatto suo:
 
 #+begin_src sh :eval no
 concione '(catalog)'                          # che cosa c'è
-concione '(verbs shop (at . "main"))'         # che cosa sa fare shop
-concione '(shop/version (at . "main") (env . "staging"))'   # chiederglielo
-concione --help                               # come si chiama, con esempi dal catalogo
+concione '(verbs shop :at "main")'         # che cosa sa fare shop
+concione '(shop/version :at "main" :env "staging")'   # chiederglielo
+concione --help                               # come si chiama, con esempi
 #+end_src
 
-Da Emacs, un blocco =concione= (capitolo 10). Le parole sono coppie, i
-valori di una somma sono Lisp: =(target . (branch "main"))= (capitoli 1
-e 3).
+Da Emacs, un blocco =concione= (capitolo 10). Al posto
+di un testo può stare un altro messaggio, e ci va la sua risposta
+(capitolo 1).
 
 * Offrire un verbo
 
@@ -61,13 +61,20 @@ somma, =(environment (staging) (prod))=, o una stringa con una forma, in
 
 * Legare due verbi
 
-Una composizione nel file delle composizioni di chi usa il motore
-(capitolo 7). Si prova con =concione-world=, prima di metterla in un
-flake (capitolo 9):
+Una volta, in un messaggio: uno al posto del valore dell'altro.
+
+#+begin_src sh :eval no
+concione --dry-run '(let* ((at (pin shop "main")))
+                      (shop/build :at at :version (shop/version :at at :env "prod")))'
+#+end_src
+
+Se si rifà, lo stesso testo va in un =defun= del file delle composizioni
+di chi usa il motore (capitolo 7). Si prova con =concione-world=, prima di
+metterla in un flake (capitolo 9):
 
 #+begin_src emacs-lisp
 (concione-world
- "(both (service . \"shop\"))"
+ "(both :service \"shop\")"
  :objects (list (concione-world-object
                  "shop"
                  '((:name "version" :autonomy read :gives string
@@ -77,23 +84,21 @@ flake (capitolo 9):
  :compositions
  "(defun both (service)
     \"The versions of staging and prod.\"
-    (plan
-      (use at      (pin service \"main\"))
-      (use staging (send service 'version :at at :env \"staging\"))
-      (use prod    (send service 'version :at at :env \"prod\"))
-      (done (list staging prod))))")
+    (let ((at (pin service \"main\")))
+      (list (send service 'version :at at :env \"staging\")
+            (send service 'version :at at :env \"prod\"))))")
 #+end_src
 
 #+RESULTS:
 #+begin_example
-("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
-(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-(step (shop/version (env . \"prod\")) (at \"0000000000000000000000000000000000000000\") (answered \"0.9\"))
+("(step (pin shop \"main\") (answered \"0000000000000000000000000000000000000000\"))
+(step (shop/version :env \"staging\") (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+(step (shop/version :env \"prod\") (at \"0000000000000000000000000000000000000000\") (answered \"0.9\"))
 (done (\"1.0\" \"0.9\"))
-" "both (service . \"shop\")
-├─ pin \"shop\" \"main\" → \"0000000000000000000000000000000000000000\"
-├─ shop/version (env . \"staging\") @0000000 → \"1.0\"
-├─ shop/version (env . \"prod\") @0000000 → \"0.9\"
+" "both :service \"shop\"
+├─ pin shop \"main\" → \"0000000000000000000000000000000000000000\"
+├─ shop/version :env \"staging\" @0000000 → \"1.0\"
+├─ shop/version :env \"prod\" @0000000 → \"0.9\"
 └─ done (\"1.0\" \"0.9\")
 " 0)
 #+end_example
@@ -103,8 +108,8 @@ ferma con =pin= (capitolo 6).
 * In una pipeline
 
 #+begin_src sh :eval no
-concione --dry-run '(ship (service . "shop") (env . "prod"))' &&
-concione --yes     '(ship (service . "shop") (env . "prod"))' | tail -1
+concione --dry-run '(ship :service "shop" :env "prod")' &&
+concione --yes     '(ship :service "shop" :env "prod")' | tail -1
 #+end_src
 
 Il secco passa solo se ha visto tutto: 3 vuol dire che si è fermato a
@@ -116,7 +121,7 @@ riga è =(done VALORE)= (capitoli 4 e 5).
 
 Un verbo =login=, che dà un segreto (=:gives string :secret t=), e i verbi
 che lo usano con una parola =:secret t=, che arriva sull'ingresso
-standard. La composizione li lega come ogni altro valore (capitolo 8).
+standard. Si legano come ogni altro valore (capitolo 8).
 
 * Quando qualcosa va storto
 

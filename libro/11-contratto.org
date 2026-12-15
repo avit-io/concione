@@ -100,14 +100,14 @@ check, con =concione-verb-check-batch=.
 
 * Il vocabolario delle composizioni
 
-Una composizione scrive Emacs Lisp e =plan=, =use=, =done=, =fail=,
-=send=, =pin=, =wait= (capitolo 7); una libreria che le aiuta
-fa i suoi passi con =concione-plan=. Si provano con =concione-world=
-(capitolo 9).
+Una composizione scrive Emacs Lisp, le chiamate ai verbi e alle altre
+composizioni, =send=, =pin=, =wait= e =fail= (capitolo 7). Si prova con
+=concione-world= (capitolo 9). È di chi scrive le composizioni e del loro
+gateway: i repository coi verbi non la vedono.
 
 * Quando cambia
 
-Un cambio di ciò che sta in questo capitolo è l'interfaccia 2.0. Il
+Un cambio di ciò che in questo capitolo è dei verbi è l'interfaccia 2.0. Il
 gateway parla allora a 1 e a 2 per un tempo, e ogni repository passa
 quando vuole. Tutto il resto, il gateway, i suoi messaggi d'errore,
 Sinopia, cambia senza che i repository si muovano.

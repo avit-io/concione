@@ -10,16 +10,19 @@
 ;; the objects and where their flake is, and a file of compositions, which says how their
 ;; verbs are bound.  Who gives them makes it theirs (see the flake: `lib.concione').
 ;;
-;; A message is read, never evaluated:
-;;   (OBJECT/VERB (at . REF) (WORD . VALUE)...)   handed over to the flake of OBJECT at REF
-;;   (COMPOSITION (WORD . VALUE)...)   a function of the compositions
-;;   (catalog)                         what there is
-;;   (verbs OBJECT (at . REF))         the verbs of OBJECT at REF, and what each says of itself
+;; A message is read, never evaluated by Emacs:
+;;   (OBJECT/VERB :at REF :WORD VALUE...)   handed over to the flake of OBJECT at REF
+;;   (COMPOSITION :WORD VALUE...)           a function of the compositions
+;;   (let* ((NAME VALUE)...) MESSAGE)       a message with names
+;;   (catalog)                              what there is
+;;   (verbs OBJECT :at REF)                 the verbs of OBJECT at REF, and what each says of itself
+;; A VALUE is a text, a name of let*, (pin OBJECT BRANCH), or a message: its answer.  The
+;; compositions are written in the same language, and in Emacs Lisp: see `concione-lang'.
 ;; REF is a branch, a tag or a commit, and it is always said: no branch is taken for granted.
 ;;
 ;; What comes out is as for a verb.  The standard output is values only, a line of Lisp each,
 ;; to be read back: a step for each message, and last the value of the composition.
-;;   (step (shop/version (env . "staging")) (at "0123…") (answered "1.0.7-staging.abcdef"))
+;;   (step (shop/version :env "staging") (at "0123…") (answered "1.0.7-staging.abcdef"))
 ;;   (done "registry/shop:1.0")
 ;; The standard error is the story, for who watches: what the verbs tell as they go, and why a
 ;; call failed.  The code says how it ended: 0 done, 1 failed, 2 the message of the caller is
@@ -31,7 +34,7 @@
 ;; An object that a prediction has changed is not asked again, since what it would answer is
 ;; not known: the step is (unpredictable), and the dry run ends there, with 3.
 ;;
-;; The pair `at' is not of the object but of the call: the commit, the branch or the tag at
+;; The word :at is not of the object but of the call: the commit, the branch or the tag at
 ;; which the object is asked.  It is always said.  A branch or a tag is
 ;; first made a commit, and the verb is described and called at that one: what it says of
 ;; itself is what runs, whatever is pushed meanwhile.  What a commit said of itself is not
@@ -49,54 +52,47 @@
 (require 'sinopia-effect)
 (require 'sinopia-steps)
 
-(defalias 'concione-plan 'sinopia-steps
-  "The steps of a library of compositions: what `plan' is in a composition.")
-
 (require 'concione-verb)
 (require 'concione-tree)
+(require 'concione-lang)
 
 (defconst concione-options
   '((dry-run flag "do every reading for real, an access too; say what would change instead")
     (yes flag "let every step change the world, without asking")
     (confirm flag "ask at the terminal before each step that would change the world")
     (story flag "show here what commands tell, as it comes, and keep no file of it")
-    (help flag "say how concione is called, with examples from its catalog"))
+    (help flag "say how concione is called, with examples"))
   "The options of a call: they hold for every message.")
 
-(defun concione--usage (context)
-  "How concione is called, with examples made of the catalog of CONTEXT.
-The first object and the first composition that asks words are the examples;
-without them, their place is held by names in capitals.  It is what --help says,
-and what a wrong call is told."
-  (let* ((object (or (caar (plist-get context :objects)) "OBJECT"))
-         (composition (seq-find (lambda (composition) (car (concione--args (nth 1 composition))))
-                                (plist-get context :compositions)))
-         (example (lambda (message what)
-                    (let ((call (format "  concione '%s'" message)))
-                      (if (< (length call) 62) (format "%-62s %s\n" call what)
-                        (format "%s\n%-62s %s\n" call "" what))))))
-    (concat
-     "usage: concione [--dry-run | --yes | --confirm] [--story] 'MESSAGE'\n"
-     "       concione [--dry-run | --yes | --confirm] [--story] < a file of messages\n"
-     "A message is Lisp, read and never run.  A word is (WORD . \"TEXT\").\n"
-     (funcall example "(catalog)" "what there is")
-     (funcall example (format "(verbs %s (at . \"BRANCH\"))" object)
-              (format "the verbs of %s at a branch" object))
-     (funcall example (format "(%s/VERB (at . \"BRANCH\") (WORD . \"TEXT\")...)" object)
-              (format "a verb of %s at a branch" object))
-     (funcall example
-              (if composition
-                  (format "(%s %s)" (car composition)
-                          (mapconcat (lambda (word) (format "(%s . \"TEXT\")" word))
-                                     (car (concione--args (nth 1 composition))) " "))
-                "(COMPOSITION (WORD . \"TEXT\")...)")
-              (format "the composition %s" (if composition (car composition) "COMPOSITION")))
-     "at is a branch, a tag or a commit, and it is always said.\n"
-     "Without --yes or --confirm nothing changes the world: a call that would is stopped first.\n"
-     "What is seen is the tree of the call; what its commands told is in the file story: says.\n"
-     (mapconcat (pcase-lambda (`(,name ,_ ,doc)) (format "  --%-10s%s" name doc))
-                (seq-remove (lambda (option) (eq (car option) 'help)) concione-options)
-                "\n"))))
+(defun concione--usage ()
+  "How concione is called: what --help says, and what a wrong call is told.
+The examples are of a shop that is in no catalog: what there is, (catalog) says."
+  (concat
+   "usage: concione [--dry-run | --yes | --confirm] [--story] 'MESSAGE'\n"
+   "       concione [--dry-run | --yes | --confirm] [--story] < a file of messages\n"
+   "\n"
+   "A message calls a verb of an object, with its words by name.  To find them, in order:\n"
+   "  concione '(catalog)'                      the objects, and the compositions with their words\n"
+   "  concione '(verbs shop :at \"main\")'        the verbs of the object shop, and the words each asks\n"
+   "  concione '(shop/version :at \"main\" :env \"prod\")'\n"
+   "                                            the verb version of shop, with its word env\n"
+   "\n"
+   ":at is a branch, a tag or a commit of the object: a verb always asks it, a composition does not.\n"
+   "A value is a text, \"prod\", or another message, whose answer goes in its place:\n"
+   "  concione --dry-run '(shop/build :at \"main\" :version (shop/version :at \"main\" :env \"prod\"))'\n"
+   "let* gives a name to what is used twice; pin is the commit at which a branch is now:\n"
+   "  concione --dry-run '(let* ((at (pin shop \"main\")))\n"
+   "                        (shop/build :at at :version (shop/version :at at :env \"prod\")))'\n"
+   "A composition is called in the same way, as (catalog) says it:\n"
+   "  concione --dry-run '(ship :service \"shop\" :env \"prod\")'\n"
+   "\n"
+   "Without --yes or --confirm nothing changes the world: a call that would is stopped first.\n"
+   "The answers are on the standard output, a line of Lisp each; the standard error is the tree of\n"
+   "the call, and what its commands told is in the file that story: says.\n"
+   "It ends with 0, done; 1, failed; 2, the message is wrong; 3, dry and it could not see further.\n"
+   (mapconcat (pcase-lambda (`(,name ,_ ,doc)) (format "  --%-10s%s" name doc))
+              (seq-remove (lambda (option) (eq (car option) 'help)) concione-options)
+              "\n")))
 
 (defun concione-story (input)
   "The file to which what the commands of the call of INPUT tell goes, or nil.
@@ -115,31 +111,23 @@ error.  Else a new file of the call, under $XDG_CACHE_HOME/concione/calls, or
         (format "concione/calls/%s-%d.log" (format-time-string "%Y-%m-%dT%H-%M-%S") (emacs-pid))
         cache)))))
 
-(defun concione--pair-p (pair)
-  "Whether PAIR is (KEY . VALUE).
-KEY is a symbol, VALUE a string or a secret."
-  (and (consp pair) (symbolp (car pair))
-       (or (stringp (cdr pair)) (sinopia-secret-p (cdr pair)))))
+(defun concione--called (composition)
+  "The message that calls COMPOSITION, (NAME ARGS DOC), with TEXT for each value."
+  (format "(%s)" (string-join (cons (symbol-name (car composition))
+                                    (seq-map (lambda (word) (format ":%s \"TEXT\"" word))
+                                             (car (concione-lang-args (nth 1 composition)))))
+                              " ")))
 
-(defun concione--pairs-p (pairs)
-  "Whether PAIRS is a list of pairs, with one secret at most."
-  (and (proper-list-p pairs) (seq-every-p #'concione--pair-p pairs)
-       (< (seq-count #'sinopia-secret-p (seq-map #'cdr pairs)) 2)))
+(defun concione--written (name pairs)
+  "The message that calls NAME, a symbol, with PAIRS: (NAME :WORD VALUE...)."
+  (cons name (seq-mapcat (pcase-lambda (`(,word . ,value)) (list (intern (format ":%s" word)) value)) pairs)))
 
 (defun concione--pairs-wrong (pairs)
-  "What is wrong with PAIRS, said with the right form where it can be: or nil.
-The first wrong pair is said, and how it is written."
+  "Why PAIRS, an alist from each word to its value, cannot be sent, or nil.
+A value is a text, or one secret at most."
   (cond
-   ((not (proper-list-p pairs)) "the words are not a list of (WORD . \"TEXT\")")
-   ((seq-find (lambda (pair) (pcase pair (`(,(pred symbolp)) t))) pairs)
-    (format "%s has no value" (car (seq-find (lambda (pair) (pcase pair (`(,(pred symbolp)) t))) pairs))))
-   ((seq-find (lambda (pair) (not (concione--pair-p pair))) pairs)
-    (pcase (seq-find (lambda (pair) (not (concione--pair-p pair))) pairs)
-      ((and `(,(and word (pred symbolp)) ,value) pair)
-       (format "%S is not a pair: write %S" pair (cons word (format "%s" value))))
-      ((and `(,(and word (pred symbolp)) . ,(and value (pred atom))) pair)
-       (format "%S is not a pair: the value is a text, %S" pair (cons word (format "%s" value))))
-      (pair (format "%S is not a pair: write (WORD . \"TEXT\")" pair))))
+   ((seq-find (lambda (pair) (null (cdr pair))) pairs)
+    (format ":%s has no value" (car (seq-find (lambda (pair) (null (cdr pair))) pairs))))
    ((> (seq-count #'sinopia-secret-p (seq-map #'cdr pairs)) 1) "two secrets: one at most")))
 
 (defun concione-messages (text)
@@ -321,7 +309,8 @@ asked again."
 
 (defun concione--call-wrong (name at interface pairs)
   "Why PAIRS do not call the verb NAME, which says INTERFACE of itself, or nil.
-It is said with every word the verb asks, and how the message at AT is written."
+It is said with every word the verb asks, and how the message at AT is written.
+A value that is not known yet is `later'."
   (when-let* ((reason (and (not (concione--interface-wrong interface))
                            (concione-verb-call-wrong interface pairs))))
     (let* ((asks (plist-get interface :asks))
@@ -339,14 +328,14 @@ It is said with every word the verb asks, and how the message at AT is written."
                    (format "  %s, %s%s" (car word) (if (eq word secret) "a secret" (concione-verb-word-type word))
                            (pcase (plist-get (cddr word) :doc) ('nil "") (doc (concat ": " doc)))))
                  asks)
-        (list (if secret
-                  "  a secret is given by a composition, not by a message"
-                (format "  as %S"
-                        `(,(intern name) (at . ,at)
-                          ,@(seq-map (lambda (word)
-                                       (let ((given (alist-get (car word) pairs)))
-                                         (cons (car word) (if (stringp given) given "TEXT"))))
-                                     texts))))))
+        (list (format "  as %S" (concione--written
+                                (intern name)
+                                `((at . ,at)
+                                  ,@(seq-map (lambda (word)
+                                               (let ((given (alist-get (car word) pairs)))
+                                                 (cons (car word) (if (stringp given) given "TEXT"))))
+                                             texts)))))
+        (and secret (list (format "  and :%s, the answer of the verb that gives it, as a login" (car secret)))))
        "\n"))))
 
 (defun concione--deliver (context object message rev call interface k)
@@ -409,58 +398,55 @@ or try with --dry-run" name)
           (lambda (out) (concione--answered context message rev 'answered interface out k))
           direct))))
 
-(defun concione--reach (context object verb pairs k)
-  "The plan that reaches VERB of OBJECT of CONTEXT, and checks that PAIRS call it.
-K takes the address of OBJECT, the commit, and what VERB says of itself there.
-Nothing is started: what is wrong with the call is said here."
+(defun concione--reach (context object verb at pairs k)
+  "The plan that reaches VERB of OBJECT of CONTEXT at AT.
+It checks that PAIRS call it.  A value of PAIRS that is not known yet is
+`later'.  K takes the address of OBJECT, the commit, and what VERB says of
+itself there.  Nothing is started: what is wrong with the call is said here."
   (pcase (cdr (assoc object (plist-get context :objects)))
     ('nil (concione-fail (format "%s: not in the catalog" object) 2))
-    ((guard (not (concione--pairs-p pairs)))
-     (concione-fail (format "%s/%s: %s" object verb (concione--pairs-wrong pairs)) 2))
     ;; `at' goes into the address of the flake: a text, never a secret.
     ;; No branch is taken for granted: which commit a verb is asked at is always said.
-    ((guard (not (assq 'at pairs)))
-     (concione-fail (format "%s/%s: says no at: a branch, a tag or a commit, as (at . \"BRANCH\")"
-                            object verb)
-                    2))
-    ((guard (not (stringp (alist-get 'at pairs))))
-     (concione-fail (format "%s/%s: at is not a text: %S" object verb (cdr (assq 'at pairs))) 2))
+    ((guard (not (stringp at)))
+     (concione-fail (format "%s/%s: :at is not a text: %S" object verb at) 2))
     (url
-     (let ((at (alist-get 'at pairs))
-           ;; What the caller wrote is the caller's to mend: 2; what a composition did, 1.
-           (code (if (plist-get context :direct) 2 1)))
-       ;; The verb is described and called at one commit: what it said of itself is what
-       ;; it is, whatever is pushed meanwhile.
-       (concione--commit
-        object url at code
-        (lambda (rev)
-          (concione--describe
-           context url rev verb
-           (lambda (interface)
-             (pcase (concione--call-wrong (concat object "/" verb) at interface
-                                          (assq-delete-all 'at (copy-alist pairs)))
-               ('nil (funcall k url rev interface))
-               (why (concione-fail why code)))))))))))
+     ;; What the caller wrote is the caller's to mend: 2; what a composition did, 1.
+     (let ((code (if (plist-get context :direct) 2 1)))
+       (pcase (concione--pairs-wrong pairs)
+         ('nil
+          ;; The verb is described and called at one commit: what it said of itself is what
+          ;; it is, whatever is pushed meanwhile.
+          (concione--commit
+           object url at code
+           (lambda (rev)
+             (concione--describe
+              context url rev verb
+              (lambda (interface)
+                (pcase (concione--call-wrong (concat object "/" verb) at interface pairs)
+                  ('nil (funcall k url rev interface))
+                  (why (concione-fail why code))))))))
+         (why (concione-fail (format "%s/%s: %s" object verb why) code)))))))
 
-(defun concione-send (context object verb pairs)
-  "The steps that send VERB, with PAIRS, to OBJECT of CONTEXT.
-They give its answer.  OBJECT and VERB are names, PAIRS an alist from
-symbols to strings or secrets.  The verb is first asked to describe itself."
-  (let ((object (format "%s" object))
-        (verb (format "%s" verb)))
+(defun concione-send (context object verb words)
+  "The steps that send VERB, with WORDS, to OBJECT of CONTEXT.
+They give its answer.  OBJECT and VERB are names, WORDS are (:WORD VALUE...),
+with :at.  The verb is first asked to describe itself."
+  (let* ((object (format "%s" object))
+         (verb (format "%s" verb))
+         (at (plist-get words :at))
+         (pairs (assq-delete-all 'at (concione--pairs words))))
     (lambda (k)
       (concione--reach
-       context object verb pairs
+       context object verb at pairs
        (lambda (url rev interface)
-         ;; The commit is said by the step, not by the words: `at' is of the call.
-         (let* ((asked (assq-delete-all 'at (copy-alist pairs)))
-                (secret (seq-find #'sinopia-secret-p (seq-map #'cdr asked)))
-                (words (seq-keep (pcase-lambda (`(,word . ,value))
-                                   (and (not (sinopia-secret-p value)) (format "%s=%s" word value)))
-                                 asked)))
-           (concione--deliver context object (cons (intern (concat object "/" verb)) asked) rev
+         (let ((secret (seq-find #'sinopia-secret-p (seq-map #'cdr pairs)))
+               (texts (seq-keep (pcase-lambda (`(,word . ,value))
+                                  (and (not (sinopia-secret-p value)) (format "%s=%s" word value)))
+                                pairs)))
+           ;; The commit is said by the step, not by the words: `at' is of the call.
+           (concione--deliver context object (concione--written (intern (concat object "/" verb)) pairs) rev
                               (lambda (&rest more)
-                                (let ((argv (concione--argv url rev verb (append words more))))
+                                (let ((argv (concione--argv url rev verb (append texts more))))
                                   (if secret (sinopia-effect-input secret argv) argv)))
                               interface k)))))))
 
@@ -474,7 +460,7 @@ on BRANCH meanwhile."
       (pcase (cdr (assoc object (plist-get context :objects)))
         ('nil (concione-fail (format "%s: not in the catalog" object) 2))
         (url (concione--commit object url branch 1
-                               (lambda (rev) (concione--then context (list 'pin object branch) 'answered rev k))))))))
+                               (lambda (rev) (concione--then context (list 'pin (intern object) branch) 'answered rev k))))))))
 
 (defconst concione--verbs-of-system
   (concat "apps: let own = apps.${builtins.currentSystem} or {}; in "
@@ -547,35 +533,27 @@ at which AT is now; one whose description this gateway does not speak to is
 
 ;;;; Compositions
 
-;; A composition is a function whose value is steps (`sinopia-steps'), a step a line:
+;; A composition is a `defun' that speaks to the objects, in the language of `concione-lang':
 ;;
 ;;   (defun ship (service env)
 ;;     "Bring to ENV the last commit of the branch of ENV."
-;;     (plan
-;;       (use at      (pin service env))
-;;       (use version (send service 'version :at at :env env))
-;;       (use image   (send service 'build   :at at :version version))
+;;     (let* ((at      (pin service env))
+;;            (version (send service 'version :at at :env env))
+;;            (image   (send service 'build   :at at :version version)))
 ;;       (send service 'publish :at at :image image)))
 ;;
-;; Besides `plan', `use', `done' and `fail', it speaks to the objects with three:
-;;   (send OBJECT VERB :WORD VALUE...)  the answer of VERB of OBJECT
-;;   (pin OBJECT BRANCH)                the commit at which BRANCH of OBJECT is now
-;;   (wait SECONDS)
-;; The rest is Lisp: what decides on a value is an `if' or a `cond' of steps, a loop is a
-;; function that calls itself.  The context of the call is not the composition's: the gateway
-;; gives it to those three.  Whether a step that changes the world is made is not the
-;; composition's to say either: the call says it, with --yes or --confirm.
+;; It is called by its words, by a message and by another composition alike, (ship :service
+;; "shop" :env "prod"), and called by a message its value is said last: (done VALUE).  The
+;; words after &optional may be left out, and are then nil; &rest has no names, so a
+;; composition cannot have it.  A loop is a composition that calls itself.  Whether a step
+;; that changes the world is made is not the composition's to say: the call says it, with
+;; --yes or --confirm.
 ;;
-;; The compositions are the `defun's of their file, which is code, and trusted as a script
-;; is; its other forms define what they use, and may `require' what is on the load path.  The
-;; three are of the file of the compositions alone: a library that speaks to the objects is
-;; given them, as any function is, (shop-release #\='send service), and makes its steps with
-;; `concione-plan', which is `plan'.  One
-;; is called with a message, (ship (service . "shop") (env . "prod")), and its value is said
-;; last: (done VALUE).  The words after &optional may be left out, and are then nil; &rest has
-;; no names, so a composition cannot have it.
+;; A `defun' that speaks to no object is a function, as (branch env), and who composes calls it
+;; as every function; a message calls it by its words.  The file is code, and trusted as a
+;; script is: its other forms define what it uses, and may `require' what is on the load path.
 
-(defun concione--words (words)
+(defun concione--pairs (words)
   "The pairs of WORDS, :KEY VALUE...: an alist from KEY to VALUE as a string."
   (seq-map (pcase-lambda (`(,key ,value))
              (cons (intern (string-remove-prefix ":" (symbol-name key)))
@@ -585,141 +563,73 @@ at which AT is now; one whose description this gateway does not speak to is
                    (if (or (null value) (stringp value) (sinopia-secret-p value)) value (format "%S" value))))
            (seq-split words 2)))
 
-(defun concione--send-without-at (form)
-  "The first (send OBJECT VERB :WORD VALUE...) in FORM that has no :at, or nil.
-A library that is given `send' as a function is not seen here: the gateway
-refuses it all the same, when it is sent."
-  (pcase form
-    ((and `(send ,_ ,_ . ,words)
-          (guard (and (proper-list-p words)
-                      (not (seq-some (lambda (pair) (eq (car pair) :at)) (seq-split words 2))))))
-     form)
-    ((pred consp)
-     (named-let each ((rest form))
-       (cond ((not (consp rest)) nil)
-             ((concione--send-without-at (car rest)))
-             (t (each (cdr rest))))))))
+(defun concione--scope (context &optional message)
+  "The scope of `concione-lang' that CONTEXT is.
+It is of a message if MESSAGE, or of a composition.  A message calls by its
+words every `defun' of the file, a composition those that speak to the objects."
+  (let ((context (if message (append '(:direct t) context) context)))
+    (list :objects (seq-map #'car (plist-get context :objects))
+          :compositions (if message (plist-get context :compositions)
+                          (seq-filter (lambda (one) (assq (car one) (plist-get context :bodies)))
+                                      (plist-get context :compositions)))
+          :message message
+          :send (apply-partially #'concione-send context)
+          :pin (apply-partially #'concione-pin context)
+          :wait (apply-partially #'concione-wait context)
+          :call (apply-partially #'concione--compose context))))
 
 (defun concione--compositions (context forms)
-  "The compositions that FORMS define, in CONTEXT: a result.
-Each is (NAME ARGS DOC).
-FORMS are evaluated, in order, where `plan', `send', `pin' and `wait' mean
-what the commentary says, and the last three have CONTEXT."
+  "What the `defun's that FORMS have are, in CONTEXT: a result, a plist.
+:compositions are all, each (NAME ARGS DOC); :bodies those that speak to the
+objects, each (NAME . BODY), BODY with its macros expanded.  FORMS are
+evaluated, in order, and every composition is checked before anything is done."
   (sinopia-try
    (lambda ()
-     (let ((compositions
-            (seq-keep (lambda (form)
-                        (pcase form
-                          (`(defun ,(and name (pred symbolp)) ,(and args (pred listp)) . ,body)
-                           (list name args (if (stringp (car body)) (car body) "")))))
-                      forms)))
+     (let* ((defuns (seq-filter (lambda (form)
+                                  (pcase form (`(defun ,(pred symbolp) ,(pred listp) . ,_) t)))
+                                forms))
+            (listed (seq-map (pcase-lambda (`(,_ ,name ,args . ,body))
+                               (list name args (if (and (stringp (car body)) (cdr body)) (car body) "")))
+                             defuns)))
        ;; A message gives each word by its name: what has no name cannot be given.
-       (pcase-dolist (`(,name ,args ,_) compositions)
+       (pcase-dolist (`(,name ,args ,_) listed)
          (when-let* ((nameless (seq-find (lambda (arg) (memq arg '(&rest &body &key))) args)))
            (error "%s: a message gives each word by its name, and %s has none" name nameless)))
-       ;; No branch is taken for granted: a send that says no :at is refused here, before
-       ;; anything is done, and not halfway, after a change.
-       (dolist (form forms)
-         (pcase form
-           (`(defun ,name ,_ . ,body)
-            (when-let* ((send (concione--send-without-at body)))
-              (error "%s: %S says no :at, a branch, a tag or a commit" name send)))))
-       (eval `(cl-macrolet ((plan (&rest body) (cons 'sinopia-steps body)))
-                (cl-flet ((send (object verb &rest words)
-                            (concione-send ',context object verb (concione--words words)))
-                          (pin (object branch) (concione-pin ',context object branch))
-                          (wait (seconds) (concione-wait ',context seconds)))
-                  ,@forms))
-             t)
-       ;; Each is a node of the tree of the call, however it is called: by a message or by
-       ;; another composition.  Its code is not touched: it is wrapped.
-       (pcase-dolist (`(,name ,args ,_) compositions)
-         (fset name (concione--node context name (apply #'append (concione--args args))
-                                    (symbol-function name))))
-       compositions))))
+       (dolist (form forms) (eval form t))
+       (let* ((expanded (seq-map (pcase-lambda (`(,_ ,name ,_ . ,body)) (cons name (macroexpand-all (macroexp-progn body))))
+                                 defuns))
+              (scope (lambda (bodies) (concione--scope (append (list :compositions listed :bodies bodies) context))))
+              ;; Who calls a composition is one: again, until no other is found.
+              (bodies (named-let next ((bodies nil))
+                        (let ((found (seq-filter (pcase-lambda (`(,_ . ,body)) (concione-lang-calls-p (funcall scope bodies) body))
+                                                 expanded)))
+                          (if (= (length found) (length bodies)) found (next found))))))
+         (pcase-dolist (`(,name . ,body) bodies)
+           (when-let* ((why (concione-lang-wrong (funcall scope bodies) body)))
+             (error "%s: %s" name why))
+           ;; It is no function: called as one, where it cannot be seen, it says so.
+           (fset name (lambda (&rest _) (error "%s speaks to the objects: a composition calls it, not a function" name))))
+         (list :compositions listed :bodies bodies))))))
 
-(defun concione--node (context name words function)
-  "FUNCTION, the composition NAME of args WORDS, as a node of the tree of CONTEXT.
-Its steps open the node, and close it with their value.  What gives a value
-and not steps, as a translation does, is a leaf of whoever calls it."
-  (lambda (&rest values)
-    (let ((steps (apply function values))
-          (tree (plist-get context :tree)))
-      (if (and (functionp steps) (not (symbolp steps)))
-          (lambda (k)
-            (cons (sinopia-effect-say
-                   (concione-tree-open tree name (seq-filter #'cdr (cl-mapcar #'cons words values))))
-                  (funcall steps (lambda (value)
-                                   (cons (sinopia-effect-say (concione-tree-close tree value))
-                                         (funcall k value))))))
-        steps))))
-
-(defun concione--args (args)
-  "The words that ARGS ask: (REQUIRED OPTIONAL), each a list of symbols."
-  (let ((optional (memq '&optional args)))
-    (list (seq-take-while (lambda (arg) (not (eq arg '&optional))) args)
-          (cdr optional))))
-
-(defun concione--composition-wrong (composition pairs)
-  "Why PAIRS do not call COMPOSITION, or nil.
-They give each of its args once, those after &optional if they will."
-  (pcase-let* ((`(,name ,args ,_) composition)
-               (`(,required ,optional) (concione--args args))
-               (words (seq-map #'car-safe pairs))
-               (asks (string-join (append (seq-map #'symbol-name required)
-                                          (seq-map (lambda (arg) (format "[%s]" arg)) optional))
-                                  " ")))
-    (when-let* ((wrong
-                 (or (concione--pairs-wrong pairs)
-                     (when-let* ((word (seq-find (lambda (word) (not (memq word (append required optional))))
-                                                 words)))
-                       (format "asks no %s; asks %s" word asks))
-                     (when-let* ((word (seq-find (lambda (word) (< 1 (seq-count (apply-partially #'eq word) words)))
-                                                 words)))
-                       (format "says %s twice; asks %s" word asks))
-                     (when-let* ((word (seq-find (lambda (word) (not (memq word words))) required)))
-                       (format "says no %s; asks %s" word asks)))))
-      (format "%s: %s" name wrong))))
-
-(defun concione--compose (composition pairs)
-  "The plan of COMPOSITION called with PAIRS; an arg that is not given is nil."
-  (pcase-let ((`(,name ,args ,_) composition))
-    (if-let* ((wrong (concione--composition-wrong composition pairs)))
-        (concione-fail wrong 2)
-      ;; An error before the first message, in a translation of the words of the call, is a
-      ;; wrong call; after it, the verbs answer for themselves.
-      (pcase (sinopia-try
-              (lambda ()
-                (let ((plan (apply name (seq-map (lambda (arg) (alist-get arg pairs))
-                                                 (apply #'append (concione--args args)))))
-                      (give (lambda (value) (list (sinopia-effect-out (concione-line (list 'done value)))))))
-                  ;; A composition that sends nothing gives its value as it is: (branch env).
-                  (if (and (functionp plan) (not (symbolp plan)))
-                      (funcall plan give)
-                    (funcall give plan)))))
-        (`(ok ,plan) plan)
-        (`(err ,condition) (concione-fail (format "%s: %s" name (error-message-string condition)) 2))))))
+(defun concione--compose (context name words)
+  "The steps of the composition NAME of CONTEXT, called with WORDS.
+WORDS are (:WORD VALUE...).  They open a node of the tree of the call, and
+close it with their value.  A word that is not given is nil.  A function, that
+speaks to no object, has no node."
+  (let* ((args (apply #'append (concione-lang-args (nth 1 (assq name (plist-get context :compositions))))))
+         (env (seq-map (lambda (arg) (cons arg (plist-get words (intern (format ":%s" arg))))) args))
+         (tree (plist-get context :tree)))
+    (pcase (assq name (plist-get context :bodies))
+      ('nil (lambda (k) (funcall k (apply name (seq-map #'cdr env)))))
+      (`(,_ . ,body)
+       (let ((steps (concione-lang-steps (concione--scope context) body env)))
+         (lambda (k)
+           (cons (sinopia-effect-say (concione-tree-open tree (concione--written name (seq-filter #'cdr env))))
+                 (funcall steps (lambda (value)
+                                  (cons (sinopia-effect-say (concione-tree-close tree value))
+                                        (funcall k value)))))))))))
 
 ;;;; Receiving
-
-(defun concione--addressee (context message)
-  "Who MESSAGE is for, in CONTEXT.
-One of (catalog), (verbs OBJECT PAIRS), (composition COMPOSITION PAIRS),
-\(object OBJECT VERB PAIRS), or (err REASON): `not-a-message', or `unknown'
-with the head of the message."
-  (pcase message
-    ('(catalog) '(catalog))
-    ((and `(verbs ,(and object (pred symbolp)) . ,pairs)
-          (guard (assoc (symbol-name object) (plist-get context :objects))))
-     (list 'verbs object pairs))
-    (`(,(and head (pred symbolp)) . ,pairs)
-     (pcase (cons (assq head (plist-get context :compositions))
-                  (split-string (symbol-name head) "/"))
-       (`(,(and composition (pred identity)) . ,_) (list 'composition composition pairs))
-       ((and `(nil ,object ,verb) (guard (assoc object (plist-get context :objects))))
-        (list 'object object verb pairs))
-       (_ (sinopia-err (list 'unknown head)))))
-    (_ (sinopia-err (list 'not-a-message message)))))
 
 (defun concione--catalog (context)
   "What there is in CONTEXT, one a line, to be read back."
@@ -728,69 +638,73 @@ with the head of the message."
           (mapconcat (lambda (composition) (concione-line (cons 'composition composition)))
                      (plist-get context :compositions))))
 
-(defun concione--unknown (context message)
-  "Why MESSAGE, whose head CONTEXT does not know, is not one.
-A line of the catalog sent back is told how its thing is called."
+(defun concione--message-wrong (context message)
+  "Why MESSAGE cannot be sent in CONTEXT, or nil.
+It is what is seen without asking anything.  A line of the catalog sent back is
+told how its thing is called."
   (pcase message
-    ((and `(composition ,name . ,_) (guard (assq name (plist-get context :compositions))))
-     (format "%s: a line of the catalog; a composition is called by its name: (%s%s)" (car message) name
-             (mapconcat (lambda (word) (format " (%s . \"TEXT\")" word))
-                        (car (concione--args (nth 1 (assq name (plist-get context :compositions))))) "")))
+    ('(catalog) nil)
+    (`(verbs ,object . ,words)
+     (cond ((not (assoc (format "%s" object) (plist-get context :objects))) (format "%s: not in the catalog" object))
+           ((not (pcase words (`(:at ,(pred stringp)) t)))
+            (format "verbs %s: says no :at, as (verbs %s :at \"BRANCH\")" object object))))
+    ((and `(composition ,name . ,_) (let (and composition (pred identity)) (assq name (plist-get context :compositions))))
+     (format "composition: a line of the catalog; a composition is called by its name: %s" (concione--called composition)))
     ((and `(object ,name . ,_) (guard (assoc (format "%s" name) (plist-get context :objects))))
-     (format "%s: a line of the catalog; an object is asked by its verbs: (%s/VERB (at . \"BRANCH\") ...)"
-             (car message) name))
-    (`(,head . ,_) (format "%s: not in the catalog" head))))
+     (format "object: a line of the catalog; an object is asked by its verbs: (%s/VERB :at \"BRANCH\" ...)" name))
+    ((pred consp) (concione-lang-message-wrong (concione--scope context t) message))
+    (_ (format "%S: not a message" message))))
 
 (defun concione--message-plan (context message)
-  "The plan of MESSAGE in CONTEXT."
-  (pcase-exhaustive (concione--addressee context message)
+  "The plan of MESSAGE, which is not wrong, in CONTEXT.
+The answer of a verb is its step; any other value is said at the end."
+  (pcase message
     ('(catalog) (list (sinopia-effect-out (concione--catalog context))))
-    (`(verbs ,object ,pairs)
-     (pcase pairs
-       (`((at . ,(and at (pred stringp)))) (concione-verbs context object at))
-       (_ (concione-fail (format "verbs %s: says no at, as (verbs %s (at . \"BRANCH\"))" object object) 2))))
-    (`(composition ,composition ,pairs) (concione--compose composition pairs))
-    (`(object ,object ,verb ,pairs)
-     (funcall (concione-send (append '(:direct t) context) object verb pairs) #'ignore))
-    (`(err (unknown ,_)) (concione-fail (concione--unknown context message) 2))
-    (`(err (not-a-message ,message)) (concione-fail (format "%S: not a message" message) 2))))
+    (`(verbs ,object :at ,at) (concione-verbs context object at))
+    (_
+     ;; An error before the first step is a wrong message; after it, the step says it.
+     (pcase (sinopia-try
+             (lambda ()
+               (funcall (concione-lang-steps (concione--scope context t) message nil)
+                        (if (or (eq (car message) 'let*) (assq (car message) (plist-get context :compositions)))
+                            (lambda (value) (list (sinopia-effect-out (concione-line (list 'done value)))))
+                          #'ignore))))
+       (`(ok ,plan) plan)
+       (`(err ,condition) (concione-fail (format "%s: %s" (car message) (error-message-string condition)) 2))))))
 
-(defun concione--checked (context messages k)
-  "The plan of K, a function of nothing, if each of MESSAGES can be sent.
-Each verb is reached and describes itself, in CONTEXT, and none is started: the
-first call that is wrong is said, and nothing is done."
-  (named-let next ((messages messages))
-    (if (null messages)
-        (funcall k)
-      (let ((go-on (lambda (&rest _) (next (cdr messages)))))
-        (pcase (concione--addressee context (car messages))
-          (`(composition ,composition ,pairs)
-           (if-let* ((wrong (concione--composition-wrong composition pairs)))
-               (concione-fail wrong 2)
-             (funcall go-on)))
-          (`(object ,object ,verb ,pairs)
-           (concione--reach (append '(:direct t) context) object verb pairs go-on))
-          (_ (funcall go-on)))))))
+(defun concione--checked (context asked k)
+  "The plan of K, a function of nothing, if each call of ASKED can be made.
+They are as `concione-lang-asked' gives them.  Each verb is reached and
+describes itself, in CONTEXT, and none is started: the first call that is wrong
+is said, and nothing is done."
+  (named-let next ((asked asked))
+    (pcase asked
+      ('nil (funcall k))
+      (`((,object ,verb ,at ,pairs) . ,rest)
+       (concione--reach (append '(:direct t) context) object verb at pairs (lambda (&rest _) (next rest)))))))
 
 (defun concione--sequence (context text)
   "The plan of the messages of TEXT, one after the other.
 See `concione-receive'."
   (pcase-exhaustive (concione-messages text)
-    ('(ok nil) (concione-fail (concione--usage context) 2))
+    ('(ok nil) (concione-fail (concione--usage) 2))
     (`(ok ,messages)
-     (pcase (seq-find (lambda (message) (eq (car (concione--addressee context message)) 'err))
-                      messages)
+     (pcase (seq-some (lambda (message) (concione--message-wrong context message)) messages)
        ('nil (let* ((all (lambda () (seq-mapcat (lambda (message) (concione--message-plan context message))
                                                 messages)))
-                    ;; Many are checked before the first is done; one is checked as it is sent.
-                    ;; Each is then reached again: the one before may have moved its branch.
-                    (plan (if (cdr messages) (concione--checked context messages all) (funcall all))))
+                    (asked (seq-mapcat (lambda (message)
+                                         (unless (memq (car message) '(catalog verbs))
+                                           (concione-lang-asked message (concione--scope context t))))
+                                       messages))
+                    ;; Many calls are checked before the first is made; one is checked as it is
+                    ;; sent.  Each is then reached again: the one before may have moved its branch.
+                    (plan (if (cdr asked) (concione--checked context asked all) (funcall all))))
                ;; What --yes does not open, Sinopia keeps closed: whatever would change the
                ;; world, from wherever it comes, is refused before it is made.
                (if (seq-some (lambda (key) (plist-get context key)) '(:yes :confirm :dry))
                    plan
                  (sinopia-effect-reading plan))))
-       (wrong (concione--message-plan context wrong))))
+       (why (concione-fail why 2))))
     (`(err ,rest)
      (concione-fail (format "the message does not read: %s" (string-trim rest)) 2))))
 
@@ -842,19 +756,19 @@ leaves with 2 and nothing is done."
                                        (error-message-string condition))
                                2))
                (`(ok ,compositions)
-                (let ((context (append (list :compositions compositions) context)))
+                (let ((context (append compositions context)))
                   (pcase arguments
                     ((guard (alist-get 'help options))
-                     (list (sinopia-effect-out (concat (concione--usage context) "\n"))))
+                     (list (sinopia-effect-out (concat (concione--usage) "\n"))))
                     ('nil (list (sinopia-effect-read
                                  sinopia-effect-stdin
                                  (lambda (read)
                                    (pcase read
                                      (`(ok ,text) (concione--sequence context text))
-                                     (_ (concione-fail (concione--usage context) 2)))))))
+                                     (_ (concione-fail (concione--usage) 2)))))))
                     (`(,text) (concione--sequence context text))
-                    (_ (concione-fail (concione--usage context) 2))))))))))))
-    (_ (concione-fail (concione--usage nil) 2))))
+                    (_ (concione-fail (concione--usage) 2))))))))))))
+    (_ (concione-fail (concione--usage) 2))))
 
 (provide 'concione)
 ;;; concione.el ends here

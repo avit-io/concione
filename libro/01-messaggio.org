@@ -3,51 +3,53 @@
 
 * Un dato
 
-Un messaggio è una lista di Lisp: a chi va, e le sue parole, ciascuna
-una coppia.
+Un messaggio è una chiamata, scritta come in Lisp: a chi va, e le sue
+parole per nome, ciascuna seguita dal suo valore.
 
 #+begin_src lisp-data :eval no
-(shop/version (at . "main") (env . "staging"))
+(shop/version :at "main" :env "staging")
 #+end_src
 
-=shop= è un oggetto, =version= uno dei suoi verbi, =env= una parola e
-="staging"= il suo valore. ConciOne lo /legge/, e basta: non lo valuta
-mai. Una parola che sembra codice resta un dato.
+=shop= è un oggetto, =version= uno dei suoi verbi, =:env= una parola e
+="staging"= il suo valore. È un dato, che ConciOne /legge/: Emacs non lo
+valuta mai. Ciò che sembra codice di Emacs resta un dato.
 
 #+begin_src emacs-lisp
-(concione-messages "(shop/version (env . (delete-file \"/\")))")
+(concione-messages "(shop/version :env (delete-file \"/\"))")
 #+end_src
 
 #+RESULTS:
-: (ok ((shop/version (env delete-file "/"))))
+: (ok ((shop/version :env (delete-file "/"))))
 
-Letto, non ha fatto niente. Che non sia un messaggio buono, perché un
-valore è un testo, lo dice il gateway quando lo riceve (più sotto).
+Letto, non ha fatto niente. Che non sia un messaggio buono, perché
+=delete-file= non è di nessun oggetto, lo dice il gateway quando lo
+riceve (più sotto).
 
 Un testo può portarne più d'uno, in ordine; dopo l'ultimo solo spazi e
 commenti. Ciò che non si legge è un errore, e dice da dove:
 
 #+begin_src emacs-lisp
-(list (concione-messages "(catalog) ; che cosa c'è\n(verbs shop (at . \"main\"))")
-      (concione-messages "(shop/version (env . \"staging\")"))
+(list (concione-messages "(catalog) ; che cosa c'è\n(verbs shop :at \"main\")")
+      (concione-messages "(shop/version :env \"staging\""))
 #+end_src
 
 #+RESULTS:
-: ((ok ((catalog) (verbs shop (at . "main")))) (err "(shop/version (env . \"staging\")"))
+: ((ok ((catalog) (verbs shop :at "main"))) (err "(shop/version :env \"staging\""))
 
 * A chi va
 
-Un messaggio ha quattro forme, e il gateway sa sempre a chi va:
+Un messaggio ha cinque forme, e il gateway sa sempre a chi va:
 
-| messaggio                      | va a                                            |
-|--------------------------------+-------------------------------------------------|
-| =(OGGETTO/VERBO (at . RIF) (PAROLA . VALORE)...)= | il verbo di quell'oggetto, nel suo flake a RIF |
-| =(COMPOSIZIONE (PAROLA . VALORE)...)=  | una composizione (capitolo 7)           |
-| =(catalog)=                    | che cosa c'è: oggetti e composizioni            |
-| =(verbs OGGETTO (at . RIF))=   | i verbi di un oggetto a RIF, e che cosa dicono di sé |
+| messaggio                                 | va a                                            |
+|-------------------------------------------+-------------------------------------------------|
+| =(OGGETTO/VERBO :at RIF :PAROLA VALORE...)= | il verbo di quell'oggetto, nel suo flake a RIF |
+| =(COMPOSIZIONE :PAROLA VALORE...)=        | una composizione (capitolo 7)                   |
+| =(let* ((NOME VALORE)...) MESSAGGIO)=     | a chi va MESSAGGIO, che usa i nomi              |
+| =(catalog)=                               | che cosa c'è: oggetti e composizioni            |
+| =(verbs OGGETTO :at RIF)=                 | i verbi di un oggetto a RIF, e che cosa dicono di sé |
 
 RIF è un ramo, un tag o un commit, e si dice sempre: nessun ramo è dato per
-scontato. Un messaggio a un oggetto senza =at= è sbagliato, codice 2, e il
+scontato. Un messaggio a un oggetto senza =:at= è sbagliato, codice 2, e il
 messaggio d'errore dice la forma giusta. Una composizione con un =send=
 senza =:at= è rifiutata quando si legge il suo file, prima di fare
 qualunque cosa.
@@ -70,11 +72,11 @@ ha un verbo: =version=, che per =staging= dà ="1.0"=.
 : ("(object shop \"git+file:///shop\")
 : " "" 0)
 
-Che cosa sa fare =shop= lo dice lui: =(verbs shop (at . "main"))= chiede al suo flake
+Che cosa sa fare =shop= lo dice lui: =(verbs shop :at "main")= chiede al suo flake
 quali app sono verbi, e a ciascuno che cosa dice di sé.
 
 #+begin_src emacs-lisp
-(concione-world "(verbs shop (at . \"main\"))" :objects (list shop))
+(concione-world "(verbs shop :at \"main\")" :objects (list shop))
 #+end_src
 
 #+RESULTS:
@@ -84,12 +86,12 @@ quali app sono verbi, e a ciascuno che cosa dice di sé.
 E il messaggio:
 
 #+begin_src emacs-lisp
-(concione-world "(shop/version (at . \"main\") (env . \"staging\"))" :objects (list shop))
+(concione-world "(shop/version :at \"main\" :env \"staging\")" :objects (list shop))
 #+end_src
 
 #+RESULTS:
-: ("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: " "shop/version (env . \"staging\") @0000000 → \"1.0\"
+: ("(step (shop/version :env \"staging\") (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+: " "shop/version :env \"staging\" @0000000 → \"1.0\"
 : " 0)
 
 Ciò che esce è una lista di tre: l'uscita standard, l'errore standard e
@@ -99,25 +101,79 @@ Il passo è a sua volta un dato: =(step MESSAGGIO (at COMMIT) (answered
 VALORE))=, cioè il messaggio, il commit a cui l'oggetto ha risposto
 (capitolo 6), e la risposta.
 
-Una nota di lettura, una volta per tutte. Una coppia il cui valore è
-una lista Lisp la stampa senza il punto: =(what . (branch "main"))= si
-scrive =(what branch "main")=. È la stessa coppia, e si rilegge uguale.
+* Una risposta al posto di un testo
+
+Un valore è un testo, oppure un altro messaggio: al suo posto va la sua
+risposta. Si scrive come si chiama una funzione dentro un'altra, e come
+lì il di dentro viene prima.
+
+#+begin_src emacs-lisp
+(defconst builder
+  (concione-world-object
+   "shop"
+   '((:name "version" :autonomy read :gives string
+      :asks ((env string :doc "l'ambiente")))
+     (("env=staging") . "1.0"))
+   '((:name "build" :autonomy write :gives string
+      :asks ((version string :doc "la versione")))
+     (("version=1.0") . "shop:1.0"))))
+
+(concione-world "(shop/build :at \"main\" :version (shop/version :at \"main\" :env \"staging\"))"
+                :objects (list builder) :options '("--dry-run"))
+#+end_src
+
+#+RESULTS:
+: ("(step (shop/version :env \"staging\") (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+: (step (shop/build :version \"1.0\") (at \"0000000000000000000000000000000000000000\") (predicted \"shop:1.0\"))
+: " "shop/version :env \"staging\" @0000000 → \"1.0\"
+: shop/build :version \"1.0\" @0000000 → \"shop:1.0\" (predicted)
+: " 0)
+
+Ciò che serve due volte prende un nome con =let*=. Qui il nome è il
+commit a cui è ora il ramo, =(pin shop "main")=: i due verbi rispondono
+allo stesso commit perché lo dice il messaggio (capitolo 6).
+
+#+begin_src emacs-lisp
+(concione-world "(let* ((at (pin shop \"main\")))
+                   (shop/build :at at :version (shop/version :at at :env \"staging\")))"
+                :objects (list builder) :options '("--dry-run"))
+#+end_src
+
+#+RESULTS:
+: ("(step (pin shop \"main\") (answered \"0000000000000000000000000000000000000000\"))
+: (step (shop/version :env \"staging\") (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+: (step (shop/build :version \"1.0\") (at \"0000000000000000000000000000000000000000\") (predicted \"shop:1.0\"))
+: (done \"shop:1.0\")
+: " "pin shop \"main\" → \"0000000000000000000000000000000000000000\"
+: shop/version :env \"staging\" @0000000 → \"1.0\"
+: shop/build :version \"1.0\" @0000000 → \"shop:1.0\" (predicted)
+: " 0)
+
+Prima che parta il primo verbo, tutti quelli che il messaggio nomina
+hanno detto che cosa chiedono: se al secondo manca una parola, il primo
+non è partito.
+
+È la stessa lingua in cui si scrivono le composizioni (capitolo 7). Un
+messaggio ne usa la parte che non è Emacs Lisp: testi, nomi, =let*=,
+=pin= e chiamate.
 
 * Ciò che non è un messaggio
 
-Il gateway guarda la forma prima di fare qualunque cosa. Un valore che
-non è un testo, un oggetto che non c'è, una forma che non è nessuna delle
-quattro: niente parte, e il codice è 2.
+Il gateway guarda la forma prima di fare qualunque cosa. Una
+funzione di Emacs, un oggetto che non c'è, una coppia al posto di una
+parola, una cosa che non è una chiamata: niente parte, e il codice è 2.
 
 #+begin_src emacs-lisp
 (seq-map (lambda (text) (concione-world text :objects (list shop)))
-         '("(shop/version (env . (delete-file \"/\")))"
-           "(moon/version (env . \"staging\"))"
+         '("(shop/version :at \"main\" :env (delete-file \"/\"))"
+           "(moon/version :env \"staging\")"
+           "(shop/version (at . \"main\"))"
            "\"shop\""))
 #+end_src
 
 #+RESULTS:
-: (("" "shop/version: (env delete-file \"/\") is not a pair: write (WORD . \"TEXT\")
+: (("" "delete-file: not in the catalog
 : " 2) ("" "moon/version: not in the catalog
+: " 2) ("" "shop/version: (at . \"main\") is not a word: write :at \"main\"
 : " 2) ("" "\"shop\": not a message
 : " 2))

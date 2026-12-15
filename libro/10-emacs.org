@@ -9,7 +9,7 @@ messaggi, scritti come sulla riga di comando. =C-c C-c= li manda al
 =lib.concione=, e scrive sotto ciò che dà.
 
 #+begin_src concione :eval no
-(shop/version (at . "main") (env . "staging"))
+(shop/version :at "main" :env "staging")
 #+end_src
 
 Sotto il blocco va l'uscita standard, cioè i passi: valori, da rileggere
@@ -20,7 +20,7 @@ secco che non vede oltre, il risultato resta lo stesso.
 Le opzioni della chiamata stanno in =:cmdline=:
 
 #+begin_src concione :eval no :cmdline --dry-run
-(ship (service . "shop") (env . "prod"))
+(ship :service "shop" :env "prod")
 #+end_src
 
 Niente è valutato in Emacs: il corpo va, così com'è, all'ingresso del
@@ -46,7 +46,7 @@ legge con =read= e ne fa ciò che vuole. Con =:var= si passa per nome.
   "The value of the last of STEPS, the text a concione block gives."
   (car (last (car (last (car (read-from-string (concat "(" steps ")"))))))))
 
-(last-value "(step (shop/version (env . \"staging\")) (answered \"1.0\"))\n(done \"v1.0\")\n")
+(last-value "(step (shop/version :env \"staging\") (answered \"1.0\"))\n(done \"v1.0\")\n")
 #+end_src
 
 #+RESULTS:

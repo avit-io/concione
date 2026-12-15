@@ -22,8 +22,8 @@
 (ert-deftest ob-concione-the-body-goes-to-the-input-as-it-is-written ()
   (let ((ob-concione-command "cat"))
     (should (equal (ob-concione-test--execute
-                    "#+begin_src concione\n(shop/version (env . \"staging\"))\n; and a comment\n#+end_src\n")
-                   "(shop/version (env . \"staging\"))\n; and a comment\n"))))
+                    "#+begin_src concione\n(shop/version :env \"staging\")\n; and a comment\n#+end_src\n")
+                   "(shop/version :env \"staging\")\n; and a comment\n"))))
 
 (ert-deftest ob-concione-cmdline-gives-the-options-of-the-call ()
   (let ((ob-concione-command "echo"))

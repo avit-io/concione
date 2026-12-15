@@ -8,15 +8,16 @@ secco, e una scrittura si legge come la sua previsione.
 
 ```sh
 concione '(catalog)'                                       # che cosa c'è
-concione '(verbs shop (at . "main"))'                      # i verbi di un oggetto, e che cosa dicono di sé
-concione '(shop/version (at . "main") (env . "staging"))' # un verbo di un oggetto
-concione --dry-run '(ship (service . "shop") (env . "prod"))'  # una composizione, a secco
+concione '(verbs shop :at "main")'                      # i verbi di un oggetto, e che cosa dicono di sé
+concione '(shop/version :at "main" :env "staging")' # un verbo di un oggetto
+concione --dry-run '(shop/build :at "main" :version (shop/version :at "main" :env "prod"))'  # la risposta di uno nell'altro
+concione --dry-run '(ship :service "shop" :env "prod")'     # una composizione, a secco
 ```
 
 ```
-(step (pin "shop" "prod") (answered "0123…"))
-(step (shop/version (env . "prod")) (at "0123…") (answered "1.0"))
-(step (shop/build (version . "1.0")) (at "0123…") (predicted "shop:1.0"))
+(step (pin shop "prod") (answered "0123…"))
+(step (shop/version :env "prod") (at "0123…") (answered "1.0"))
+(step (shop/build :version "1.0") (at "0123…") (predicted "shop:1.0"))
 (done "registry/shop:1.0")
 ```
 
@@ -29,6 +30,7 @@ volta, con esempi che si rieseguono (`libro/`, `make libro`).
 | che cosa                | dove                                                            |
 |-------------------------|-----------------------------------------------------------------|
 | il motore               | questo repository: `lisp/concione.el`                           |
+| la lingua               | `lisp/concione-lang.el`: una, dei messaggi e delle composizioni |
 | il protocollo dei verbi | `lisp/concione-verb.el`: `describe`, `--dry-run`, `--predict`   |
 | i blocchi Org           | `lisp/ob-concione.el`                                           |
 | gli oggetti             | un catalogo, `((shop . "git+ssh://…/shop"))`, di chi lo usa     |
@@ -93,25 +95,27 @@ di cambiarlo.
 
 ## Le composizioni
 
-Una composizione è un `defun` del file delle composizioni. Le parole dopo `&optional` si
-possono omettere e valgono `nil`; `&rest` non ha nomi, e un messaggio dà ogni parola per nome.
-`send`, `pin` e `wait` sono di quel file soltanto: una libreria che parla agli
-oggetti li riceve, come ogni funzione, e fa i suoi passi con `concione-plan`, che è `plan`.
+Una composizione è un `defun` del file delle composizioni, scritto nella lingua dei messaggi: un
+verbo si chiama come una funzione, e la sua risposta va dove va un valore.
 
 ```elisp
-;; lisp/shop-lib.el, sul loadPath
-(require 'concione)
-(defun shop-lib-version (send service)
-  (concione-plan
-    (use version (funcall send service 'version :at "main" :env "staging"))
-    (done (concat "v" version))))
-
-;; compositions.el
-(require 'shop-lib)
-(defun release (service)
-  "La versione di SERVICE, con la v."
-  (plan (shop-lib-version #'send service)))
+(defun release (service env)
+  "Porta in ENV l'ultimo commit di SERVICE."
+  (let* ((at      (pin service "main"))
+         (version (send service 'version :at at :env env)))
+    (if (equal version (shop-lib-last service))
+        (fail "niente di nuovo")
+      (send service 'build :at at :version version))))
 ```
+
+`(shop/version :at …)` chiama un verbo di un oggetto che si sa; `send` quello di un oggetto che è
+un parametro. Con `pin`, `wait`, `fail` e le altre composizioni, chiamate con le loro parole, è
+tutto ciò che parla agli oggetti; il resto è Emacs Lisp. Una chiamata non sta in un `lambda` o in
+un `while`: il file è guardato quando si legge, e lo dice prima di fare qualunque cosa.
+
+Le parole dopo `&optional` si possono omettere e valgono `nil`; `&rest` non ha nomi, e un
+messaggio dà ogni parola per nome. Ciò che il file richiede dal `loadPath` sono funzioni che
+aiutano, come `shop-lib-last`: a parlare agli oggetti sono i `defun` di quel file.
 
 ## Le prove
 

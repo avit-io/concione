@@ -38,9 +38,9 @@ foglia del nodo in cui sta, con ciò che ha risposto: a secco dice
 =(predicted)=, e se non si vede =? (unpredictable)=. Una composizione che
 chiama sé stessa, per fare un altro giro, apre un nodo dentro il suo.
 
-: ship (service . "shop")
-: ├─ shop/version (env . "staging") @0000000 → "1.0"
-: ├─ shop/build (version . "1.0") @0000000 → "shop:1.0"
+: ship :service "shop"
+: ├─ shop/version :env "staging" @0000000 → "1.0"
+: ├─ shop/build :version "1.0" @0000000 → "shop:1.0"
 : └─ done "shop:1.0"
 
 L'albero dice ciò che dicono i passi sull'uscita standard, ma per gli
@@ -81,12 +81,12 @@ e dà un numero.
    '((:name "count" :autonomy read :gives nat)
      (() . 7))))
 
-(concione-world "(shop/build (at . \"main\") (version . \"1.0\"))" :objects (list shop) :options '("--yes"))
+(concione-world "(shop/build :at \"main\" :version \"1.0\")" :objects (list shop) :options '("--yes"))
 #+end_src
 
 #+RESULTS:
-: ("(step (shop/build (version . \"1.0\")) (at \"0000000000000000000000000000000000000000\") (answered \"shop:1.0\"))
-: " "shop/build (version . \"1.0\") @0000000 → \"shop:1.0\"
+: ("(step (shop/build :version \"1.0\") (at \"0000000000000000000000000000000000000000\") (answered \"shop:1.0\"))
+: " "shop/build :version \"1.0\" @0000000 → \"shop:1.0\"
 : " 0)
 
 Se fallisce, l'uscita resta vuota. Nel significato il racconto sta
@@ -94,7 +94,7 @@ nell'errore standard, come su un terminale; dopo, il gateway dice perché,
 e il codice dice com'è finita.
 
 #+begin_src emacs-lisp
-(concione-world "(shop/build (at . \"main\") (version . \"2.0\"))" :objects (list shop) :options '("--yes"))
+(concione-world "(shop/build :at \"main\" :version \"2.0\")" :objects (list shop) :options '("--yes"))
 #+end_src
 
 #+RESULTS:
@@ -109,7 +109,7 @@ e il codice dice com'è finita.
 e il passo ha il numero, non il testo.
 
 #+begin_src emacs-lisp
-(car (read-from-string (car (concione-world "(shop/count (at . \"main\"))" :objects (list shop)))))
+(car (read-from-string (car (concione-world "(shop/count :at \"main\")" :objects (list shop)))))
 #+end_src
 
 #+RESULTS:
@@ -122,7 +122,7 @@ ripete, perché potrebbe essere un segreto.
 #+begin_src emacs-lisp
 (let ((liar (concione-world-object
              "shop" '((:name "count" :autonomy read :gives nat) (() . "seven")))))
-  (concione-world "(shop/count (at . \"main\"))" :objects (list liar)))
+  (concione-world "(shop/count :at \"main\")" :objects (list liar)))
 #+end_src
 
 #+RESULTS:

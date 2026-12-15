@@ -8,11 +8,11 @@
 ;; what its verbs give, and a message is tried as the gateway would send it, with nothing run.
 ;; It is for the book, and for whoever writes compositions and wants to try them.
 ;;
-;;   (concione-world "(shop/version (env . \"staging\"))"
+;;   (concione-world "(shop/version :env \"staging\")"
 ;;                   :objects (list (concione-world-object
 ;;                                   "shop" `((:name "version" :autonomy read :gives string)
 ;;                                            (("env=staging") . "1.0")))))
-;;   => ("(step (shop/version (env . \"staging\")) (answered \"1.0\"))\n" "" 0)
+;;   => ("(step (shop/version :env \"staging\") (answered \"1.0\"))\n" "" 0)
 ;;
 ;; Every branch of an object is at the same commit, `concione-world-rev'.
 

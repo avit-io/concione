@@ -122,7 +122,7 @@
               (self.lib.concione pkgs {
                 catalog = pkgs.writeText "catalog.eld" ''((shop . "git+ssh://git.example/shop"))'';
                 compositions = pkgs.writeText "compositions.el" ''
-                  (defun hello (name) "Say hello." (plan (done (concat "hello " name))))
+                  (defun hello (name) "Say hello." (concat "hello " name))
                 '';
               })
             ];
@@ -130,7 +130,7 @@
           export HOME=$TMPDIR
           test "$(concione '(catalog)')" = '(object shop "git+ssh://git.example/shop")
           (composition hello (name) "Say hello.")'
-          test "$(concione '(hello (name . "you"))')" = '(done "hello you")'
+          test "$(concione '(hello :name "you")')" = '(done "hello you")'
           touch $out
         '';
       };
