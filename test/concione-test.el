@@ -445,6 +445,32 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                                          '(("moon=full") . (err (exit 2 "" "version: unknown-word moon (asks: env)\n")))))
                  '("" "version: unknown-word moon (asks: env)\nshop/version: exit 2: version: unknown-word moon (asks: env)\n" 2))))
 
+(ert-deftest concione-a-call-that-is-not-of-the-verb-is-not-started ()
+  "What the verb says it asks is checked before it is started: the world has no answer for a call."
+  (let* ((build (concione-test--object nil "build" '(:autonomy write :types ((env (dev) (prod)))
+                                                     :asks ((version string :doc "the version") (env env)))))
+         (login (concione-test--object nil "enter" '(:autonomy read :asks ((access string :secret t)))))
+         (said (lambda (words &rest argv) (concione-test--receive (format "(shop/build (at . \"main\")%s)" words) build argv)))
+         (asks "  version, string: the version\n  env, env\n"))
+    ;; With --yes, without, and dry: the same, with how the message is written.
+    (dolist (argv '(nil ("--yes") ("--dry-run")))
+      (should (equal (apply said " (env . \"(dev)\")" argv)
+                     (list "" (concat "shop/build: version is missing: it was not started\n" asks
+                                      "  as (shop/build (at . \"main\") (version . \"TEXT\") (env . \"(dev)\"))\n")
+                           2))))
+    (should (string-prefix-p "shop/build: it does not ask moon: it was not started\n"
+                             (nth 1 (funcall said " (version . \"1\") (env . \"dev\") (moon . \"full\")" "--yes"))))
+    (should (string-prefix-p "shop/build: env=moon is not env: one of (dev) (prod): it was not started\n"
+                             (nth 1 (funcall said " (version . \"1\") (env . \"moon\")" "--yes"))))
+    ;; A secret written as a text is not taken, and its text is not said.
+    (let ((answer (concione-test--receive "(shop/enter (at . \"main\") (access . \"TOKEN\"))" login)))
+      (should (equal answer '("" "shop/enter: access is missing: it was not started\n  access, a secret\n  a secret is given by a composition, not by a message\n" 2))))))
+
+(ert-deftest concione-a-word-with-no-value-is-not-sent ()
+  "nil is a value that was not there: it does not go as the text nil."
+  (should (equal (concione--words '(:color nil :n 3)) '((color) (n . "3"))))
+  (should (equal (concione--pairs-wrong '((color))) "color has no value")))
+
 (ert-deftest concione-a-line-of-the-catalog-is-told-how-its-thing-is-called ()
   "Who sends back a line of the catalog is told the form of the message."
   (should (equal (concione-test--receive "(composition ship (service env) \"Ship.\")" nil)

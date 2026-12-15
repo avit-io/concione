@@ -131,6 +131,8 @@ KEY is a symbol, VALUE a string or a secret."
 The first wrong pair is said, and how it is written."
   (cond
    ((not (proper-list-p pairs)) "the words are not a list of (WORD . \"TEXT\")")
+   ((seq-find (lambda (pair) (pcase pair (`(,(pred symbolp)) t))) pairs)
+    (format "%s has no value" (car (seq-find (lambda (pair) (pcase pair (`(,(pred symbolp)) t))) pairs))))
    ((seq-find (lambda (pair) (not (concione--pair-p pair))) pairs)
     (pcase (seq-find (lambda (pair) (not (concione--pair-p pair))) pairs)
       ((and `(,(and word (pred symbolp)) ,value) pair)
@@ -317,6 +319,36 @@ asked again."
                       (when described (setcar described (cons (cons key interface) (car described))))
                       (funcall k interface)))))))))
 
+(defun concione--call-wrong (name at interface pairs)
+  "Why PAIRS do not call the verb NAME, which says INTERFACE of itself, or nil.
+It is said with every word the verb asks, and how the message at AT is written."
+  (when-let* ((reason (and (not (concione--interface-wrong interface))
+                           (concione-verb-call-wrong interface pairs))))
+    (let* ((asks (plist-get interface :asks))
+           (secret (seq-find #'concione-verb-word-secret-p asks))
+           (texts (remq secret asks)))
+      (string-join
+       (append
+        (list (pcase-exhaustive reason
+                (`(missing-word ,word) (format "%s: %s is missing: it was not started" name word))
+                (`(unknown-word ,word) (format "%s: it does not ask %s: it was not started" name word))
+                (`(not-of-type ,word ,text ,type)
+                 (format "%s: %s=%s is not %s%s: it was not started" name word text type
+                         (concione-type-shape type (plist-get interface :types))))))
+        (seq-map (lambda (word)
+                   (format "  %s, %s%s" (car word) (if (eq word secret) "a secret" (concione-verb-word-type word))
+                           (pcase (plist-get (cddr word) :doc) ('nil "") (doc (concat ": " doc)))))
+                 asks)
+        (list (if secret
+                  "  a secret is given by a composition, not by a message"
+                (format "  as %S"
+                        `(,(intern name) (at . ,at)
+                          ,@(seq-map (lambda (word)
+                                       (let ((given (alist-get (car word) pairs)))
+                                         (cons (car word) (if (stringp given) given "TEXT"))))
+                                     texts))))))
+       "\n"))))
+
 (defun concione--deliver (context object message rev call interface k)
   "The plan that hands MESSAGE to the verb of OBJECT at the commit REV; then K.
 INTERFACE is what the verb says of itself.
@@ -413,14 +445,17 @@ symbols to strings or secrets.  The verb is first asked to describe itself."
               (concione--describe
                context url rev verb
                (lambda (interface)
-                 (concione--deliver context object
-                                    ;; The commit is said by the step, not by the words: `at' is of the call.
-                                    (cons (intern (concat object "/" verb)) (assq-delete-all 'at (copy-alist pairs)))
-                                    rev
-                                    (lambda (&rest more)
-                                      (let ((argv (concione--argv url rev verb (append words more))))
-                                        (if secret (sinopia-effect-input secret argv) argv)))
-                                    interface k)))))))))))
+                 ;; The commit is said by the step, not by the words: `at' is of the call.
+                 (let ((name (concat object "/" verb))
+                       (asked (assq-delete-all 'at (copy-alist pairs))))
+                   (pcase (concione--call-wrong name at interface asked)
+                     ('nil
+                      (concione--deliver context object (cons (intern name) asked) rev
+                                         (lambda (&rest more)
+                                           (let ((argv (concione--argv url rev verb (append words more))))
+                                             (if secret (sinopia-effect-input secret argv) argv)))
+                                         interface k))
+                     (why (concione-fail why (if (plist-get context :direct) 2 1)))))))))))))))
 
 (defun concione-pin (context object branch)
   "The steps that give the commit at which BRANCH of OBJECT of CONTEXT is now.
@@ -538,8 +573,9 @@ at which AT is now; one whose description this gateway does not speak to is
   (seq-map (pcase-lambda (`(,key ,value))
              (cons (intern (string-remove-prefix ":" (symbol-name key)))
                    ;; A string goes as it is; any other value as Lisp, which the verb reads back
-                   ;; with its type: (commit "0123...") stays a commit.
-                   (if (or (stringp value) (sinopia-secret-p value)) value (format "%S" value))))
+                   ;; with its type: (commit "0123...") stays a commit.  No type has nil: it is a
+                   ;; value that was not there, and it stays nil, which is not sent.
+                   (if (or (null value) (stringp value) (sinopia-secret-p value)) value (format "%S" value))))
            (seq-split words 2)))
 
 (defun concione--send-without-at (form)
