@@ -4,7 +4,7 @@
 * Un dato che non si vede
 
 Un accesso, una password o un token sono dati come gli altri: un verbo
-li dà, una composizione li lega, un altro verbo li riceve. Ma non devono
+li dà, e un altro verbo li riceve. Ma non devono
 comparire da nessuna parte: né fra gli argomenti di un comando, né nel
 giro, né in un log.
 
@@ -38,28 +38,29 @@ standard. Uno per verbo, e di un tipo di stringhe.
              (access string :doc "l'accesso, come lo dà login" :secret t)))
      ((input "TOKEN" ("image=shop:1")) . "registry.example/shop:1"))))
 
-(concione-world "(publish-there (service . \"shop\"))"
+(concione-world "(publish-there :service \"shop\")"
                 :objects (list shop) :options '("--yes")
                 :compositions
                 "(defun publish-there (service)
                    \"Enter the registry, and publish there.\"
-                   (plan
-                     (use access (send service 'login :at \"main\" :to \"registry.example\"))
-                     (send service 'publish :at \"main\" :image \"shop:1\" :access access)))")
+                   (send service 'publish :at \"main\" :image \"shop:1\"
+                         :access (send service 'login :at \"main\" :to \"registry.example\")))")
 #+end_src
 
 #+RESULTS:
-: ("(step (shop/login (to . \"registry.example\")) (at \"0000000000000000000000000000000000000000\") (answered (secret shop/login)))
-: (step (shop/publish (image . \"shop:1\") (access secret shop/login)) (at \"0000000000000000000000000000000000000000\") (answered \"registry.example/shop:1\"))
+: ("(step (shop/login :to \"registry.example\") (at \"0000000000000000000000000000000000000000\") (answered (secret shop/login)))
+: (step (shop/publish :image \"shop:1\" :access (secret shop/login)) (at \"0000000000000000000000000000000000000000\") (answered \"registry.example/shop:1\"))
 : (done \"registry.example/shop:1\")
-: " "publish-there (service . \"shop\")
-: ├─ shop/login (to . \"registry.example\") @0000000 → (secret shop/login)
-: ├─ shop/publish (image . \"shop:1\") (access secret shop/login) @0000000 → \"registry.example/shop:1\"
+: " "publish-there :service \"shop\"
+: ├─ shop/login :to \"registry.example\" @0000000 → (secret shop/login)
+: ├─ shop/publish :image \"shop:1\" :access (secret shop/login) @0000000 → \"registry.example/shop:1\"
 : └─ done \"registry.example/shop:1\"
 : " 0)
 
 Nel giro l'accesso è =(secret shop/login)=: il nome dice da dove viene, e
-basta. Il testo è passato solo per l'ingresso di =publish=.
+basta. Il testo è passato solo per l'ingresso di =publish=. Un messaggio lo lega
+allo stesso modo, con =login= al posto del valore; scritto come testo, un
+segreto è rifiutato.
 
 * Quanto vive
 

@@ -13,8 +13,8 @@ Il passo lo dice: dopo il messaggio, =(at COMMIT)=, il commit a cui
 l'oggetto ha risposto. Sempre, anche quando il messaggio nomina un ramo:
 è il commit di quel ramo in quel momento.
 
-Il messaggio lo sceglie sempre, con la coppia =at=: un commit, un ramo o
-un tag. Non è una parola del verbo ma della chiamata, e nel passo non sta
+Il messaggio lo sceglie sempre, con la parola =:at=: un commit, un ramo o
+un tag. Non è del verbo ma della chiamata, e nel passo non sta
 fra le parole: al suo posto c'è il commit in cui si è risolta.
 
 #+begin_src emacs-lisp
@@ -25,51 +25,51 @@ fra le parole: al suo posto c'è il commit in cui si è risolta.
       :asks ((env string :doc "l'ambiente")))
      (("env=staging") . "1.0"))))
 
-(list (concione-world "(shop/version (at . \"main\") (env . \"staging\"))" :objects (list shop))
-      (concione-world "(shop/version (at . \"main\") (env . \"staging\"))" :objects (list shop)))
+(list (concione-world "(shop/version :at \"main\" :env \"staging\")" :objects (list shop))
+      (concione-world "(shop/version :at \"main\" :env \"staging\")" :objects (list shop)))
 #+end_src
 
 #+RESULTS:
-: (("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: " "shop/version (env . \"staging\") @0000000 → \"1.0\"
-: " 0) ("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: " "shop/version (env . \"staging\") @0000000 → \"1.0\"
+: (("(step (shop/version :env \"staging\") (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+: " "shop/version :env \"staging\" @0000000 → \"1.0\"
+: " 0) ("(step (shop/version :env \"staging\") (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+: " "shop/version :env \"staging\" @0000000 → \"1.0\"
 : " 0))
 
-Il verbo non vede =at=: lo vede l'indirizzo del flake, che diventa
+Il verbo non vede =:at=: lo vede l'indirizzo del flake, che diventa
 =...?rev=COMMIT#version=. Così il giro, riletto, dice di ogni risposta a
 che commit è stata data: lo stesso messaggio a quel commit risponde lo
 stesso.
 
 * Fermare il ramo per tutto il giro
 
-Un ramo è fatto commit messaggio per messaggio. In una composizione che
-chiama più verbi dello stesso oggetto, perché tutti vedano lo stesso
-commit, lo si ferma una volta con =pin= e si passa =at= a ciascuno.
+Un ramo è fatto commit chiamata per chiamata. Dove si chiamano più verbi
+dello stesso oggetto, in un messaggio o in una composizione, perché tutti
+vedano lo stesso commit lo si ferma una volta con =pin=, gli si dà un nome
+con =let*=, e lo si passa a ciascuno. Nessuna regola lo fa di nascosto:
+dove il commit è uno solo, si legge.
 
 #+begin_src emacs-lisp
-(concione-world "(twice (service . \"shop\"))"
+(concione-world "(twice :service \"shop\")"
                 :objects (list shop)
                 :compositions
                 "(defun twice (service)
                    \"The version twice, at one commit.\"
-                   (plan
-                     (use at  (pin service \"main\"))
-                     (use one (send service 'version :at at :env \"staging\"))
-                     (use two (send service 'version :at at :env \"staging\"))
-                     (done (list one two))))")
+                   (let ((at (pin service \"main\")))
+                     (list (send service 'version :at at :env \"staging\")
+                           (send service 'version :at at :env \"staging\"))))")
 #+end_src
 
 #+RESULTS:
 #+begin_example
-("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
-(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+("(step (pin shop \"main\") (answered \"0000000000000000000000000000000000000000\"))
+(step (shop/version :env \"staging\") (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+(step (shop/version :env \"staging\") (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
 (done (\"1.0\" \"1.0\"))
-" "twice (service . \"shop\")
-├─ pin \"shop\" \"main\" → \"0000000000000000000000000000000000000000\"
-├─ shop/version (env . \"staging\") @0000000 → \"1.0\"
-├─ shop/version (env . \"staging\") @0000000 → \"1.0\"
+" "twice :service \"shop\"
+├─ pin shop \"main\" → \"0000000000000000000000000000000000000000\"
+├─ shop/version :env \"staging\" @0000000 → \"1.0\"
+├─ shop/version :env \"staging\" @0000000 → \"1.0\"
 └─ done (\"1.0\" \"1.0\")
 " 0)
 #+end_example

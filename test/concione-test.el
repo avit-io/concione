@@ -174,60 +174,52 @@ It prints the pairs it is given."
 
 (defun ship (service env)
   \"Ship the last commit of the branch of ENV.\"
-  (plan
-    (use at      (pin service env))
-    (use version (send service 'version :at at :env env))
-    (use image   (send service 'build   :at at :version version))
-    (use to      (send service 'publish :at at :image image :to (shop-test-registry image)))
-    (done to)))
+  (let* ((at      (pin service env))
+         (version (send service 'version :at at :env env))
+         (image   (send service 'build   :at at :version version)))
+    (send service 'publish :at at :image image :to (shop-test-registry image))))
 
 (defun rebuild (service)
   \"Build, and ask the version again.\"
-  (plan
-    (use _ (send service 'build :at \"main\" :version \"1.0\"))
-    (send service 'version :at \"main\" :env \"staging\")))
+  (send service 'build :at \"main\" :version \"1.0\")
+  (send service 'version :at \"main\" :env \"staging\"))
 
 (defun settled (service tries)
   \"Ask the version until it is 1.0, TRIES times at most.\"
-  (plan
-    (use version (send service 'version :at \"main\" :env \"staging\"))
-    (use _       (wait 30))
-    (cond ((equal version \"1.0\") (done version))
+  (let ((version (send service 'version :at \"main\" :env \"staging\")))
+    (wait 30)
+    (cond ((equal version \"1.0\") version)
           ((equal tries \"1\") (fail \"it does not come\"))
-          (t (settled service (number-to-string (1- (string-to-number tries))))))))
+          (t (settled :service service :tries (number-to-string (1- (string-to-number tries))))))))
 
 (defun publish-there (service)
   \"Enter the registry, and publish there.\"
-  (plan
-    (use access (send service 'login :at \"main\" :to \"registry.example/shop\"))
-    (send service 'publish :at \"main\" :image \"shop:1\" :to \"registry.example/shop:1\" :access access)))
+  (send service 'publish :at \"main\" :image \"shop:1\" :to \"registry.example/shop:1\"
+        :access (send service 'login :at \"main\" :to \"registry.example/shop\")))
 
 (defun moor (env)
   \"Moor.\"
-  (plan
-    (use branch (error \"no branch for %s\" env))
-    (done branch)))
+  (pin shop (error \"no branch for %s\" env)))
 
 (defun bump (service)
   \"Add one to the version: a slip that comes after the first message.\"
-  (plan
-    (use version (send service 'version :at \"main\" :env \"staging\"))
-    (done (+ 1 version))))
+  (+ 1 (send service 'version :at \"main\" :env \"staging\")))
 
 (defun twice (service)
-  \"Ask the version twice, of a library that is given send.\"
-  (plan
-    (use one (concione-test--library-version #'send service))
-    (use two (concione-test--library-version #'send service))
-    (done (list one two))))
+  \"Ask the version twice, of a composition.\"
+  (list (asked-once :service service) (asked-once :service service)))
+
+(defun asked-once (service)
+  \"The version, with a v.\"
+  (concat \"v\" (shop/version :at \"main\" :env \"staging\")))
 
 (defun aim (service)
   \"Ask the version at a target that is a value of a sum.\"
-  (plan (send service 'version :at \"main\" :target '(commit \"0123\"))))
+  (send service 'version :at \"main\" :target '(commit \"0123\")))
 
 (defun greet (name &optional greeting)
   \"Greet NAME, with GREETING or hello.\"
-  (plan (done (concat (or greeting \"hello\") \" \" name))))
+  (concat (or greeting \"hello\") \" \" name))
 
 (defun feeder (env)
   \"The branch that feeds ENV: a value, not a plan.\"
@@ -237,13 +229,6 @@ It prints the pairs it is given."
 (defun concione-test--rev-of (at)
   "The commit at which AT of shop is: AT if it is one, else one made of its name."
   (if (and at (string-match-p "\\`[0-9a-f]\\{40\\}\\'" at)) at (secure-hash 'sha1 (or at "main"))))
-
-(defun concione-test--library-version (send service)
-  "The steps of a library: the version of SERVICE, asked with SEND.
-A library has not the four of the compositions: it is given them."
-  (concione-plan
-    (use version (funcall send service 'version :at "main" :env "staging"))
-    (done (concat "v" version))))
 
 (defun concione-test--object (at verb interface &rest calls)
   "The commands of the fake world for VERB of shop at AT: its commit, its description, and CALLS.
@@ -268,7 +253,7 @@ A message to a verb says the commit it was at, not among its words: the one
 of `concione-test--object' for its `at'."
   (format "%S\n"
           (if (string-search "/" (symbol-name (car message)))
-              (list 'step (cons (car message) (assq-delete-all 'at (copy-alist (cdr message))))
+              (list 'step (concione--written (car message) (assq-delete-all 'at (copy-alist (cdr message))))
                     (list 'at (concione-test--rev-of (alist-get 'at (cdr message)))) answer)
             (list 'step message answer))))
 
@@ -278,7 +263,7 @@ As `concione-test--step', for the standard error: how the line is drawn is
 the tree's, tested there."
   (let ((verb (string-search "/" (symbol-name (car message)))))
     (concione-tree-leaf (concione-tree)
-                        (if verb (cons (car message) (assq-delete-all 'at (copy-alist (cdr message))))
+                        (if verb (concione--written (car message) (assq-delete-all 'at (copy-alist (cdr message))))
                           message)
                         (and verb (concione-test--rev-of (alist-get 'at (cdr message))))
                         (car answer) (cadr answer))))
@@ -310,7 +295,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
 
 (ert-deftest concione-a-reading-of-an-object-is-asked-of-its-flake ()
   (should (equal (concione-test--receive
-                  "(shop/version (at . \"main\") (env . \"staging\"))"
+                  "(shop/version :at \"main\" :env \"staging\")"
                   (concione-test--object nil "version" '(:autonomy read)
                                          '(("env=staging") . (ok "\"1.0.7-staging.abcdef\"\n"))))
                  (list (concione-test--step '(shop/version (env . "staging")) '(answered "1.0.7-staging.abcdef"))
@@ -326,26 +311,26 @@ is told from a flake that cannot be reached, by the same tool with the same acce
          (unreached `((,at-moon . (err (exit 1 "" "error: Failed to fetch\n")))
                       (,as-it-is . (err (exit 1 "" "error: Failed to fetch\n"))))))
     ;; The caller wrote it: the message is to mend, 2.
-    (should (equal (concione-test--last (concione-test--receive "(shop/version (at . \"moon\"))" not-there))
+    (should (equal (concione-test--last (concione-test--receive "(shop/version :at \"moon\")" not-there))
                    '("" "shop: no branch or tag moon\n" 2)))
-    (should (equal (concione-test--last (concione-test--receive "(verbs shop (at . \"moon\"))" not-there))
+    (should (equal (concione-test--last (concione-test--receive "(verbs shop :at \"moon\")" not-there))
                    '("" "shop: no branch or tag moon\n" 2)))
     ;; A composition wrote it: the call failed, 1.
-    (should (equal (concione-test--last (concione-test--receive "(ship (service . \"shop\") (env . \"moon\"))"
+    (should (equal (concione-test--last (concione-test--receive "(ship :service \"shop\" :env \"moon\")"
                                                                 not-there '("--dry-run")))
                    '("" "shop: no branch or tag moon\n" 1)))
     ;; Not reached: why, as the tool said it last.
-    (should (equal (concione-test--last (concione-test--receive "(shop/version (at . \"moon\"))" unreached))
+    (should (equal (concione-test--last (concione-test--receive "(shop/version :at \"moon\")" unreached))
                    '("" "shop: cannot be reached: error: Failed to fetch\n" 1)))))
 
 (ert-deftest concione-at-says-the-branch-or-the-commit-and-is-not-a-word-of-the-verb ()
   (should (equal (car (concione-test--receive
-                       "(shop/version (at . \"preview\") (env . \"preview\"))"
+                       "(shop/version :at \"preview\" :env \"preview\")"
                        (concione-test--object "preview" "version" '(:autonomy read)
                                               '(("env=preview") . (ok "\"1.0.7-preview.abcdef\"\n")))))
                  (concione-test--step '(shop/version (at . "preview") (env . "preview")) '(answered "1.0.7-preview.abcdef"))))
   (should (equal (nth 2 (concione-test--receive
-                         (format "(shop/version (at . %S) (env . \"preview\"))" concione-test--rev)
+                         (format "(shop/version :at %S :env \"preview\")" concione-test--rev)
                          (concione-test--object concione-test--rev "version" '(:autonomy read)
                                                 '(("env=preview") . (ok "\"1.0.7-preview.012345\"\n")))))
                  0)))
@@ -355,13 +340,13 @@ is told from a flake that cannot be reached, by the same tool with the same acce
   (let ((build (concione-test--object nil "build" '(:autonomy write)
                                       '(("version=1") . (ok "\"shop:1\"\n"))
                                       '(("version=1" "--predict") . (ok "\"shop:1\"\n")))))
-    (should (equal (concione-test--receive "(shop/build (at . \"main\") (version . \"1\"))" build '("--yes"))
+    (should (equal (concione-test--receive "(shop/build :at \"main\" :version \"1\")" build '("--yes"))
                    (list (concione-test--step '(shop/build (version . "1")) '(answered "shop:1"))
                          (concione-test--seen '(shop/build (version . "1")) '(answered "shop:1")) 0)))
     ;; Without --yes it is not run at all.
-    (should (equal (concione-test--receive "(shop/build (at . \"main\") (version . \"1\"))" build)
+    (should (equal (concione-test--receive "(shop/build :at \"main\" :version \"1\")" build)
                    '("" "shop/build changes the world: again with --yes or --confirm, or try with --dry-run\n" 2)))
-    (should (equal (concione-test--receive "(shop/build (at . \"main\") (version . \"1\"))" build '("--dry-run"))
+    (should (equal (concione-test--receive "(shop/build :at \"main\" :version \"1\")" build '("--dry-run"))
                    (list (concione-test--step '(shop/build (version . "1")) '(predicted "shop:1"))
                          (concione-test--seen '(shop/build (version . "1")) '(predicted "shop:1")) 0)))))
 
@@ -386,17 +371,17 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                   (("version=1.0") . "shop:1.0"))))
          (compositions
           "(defun inner (service) \"I.\"
-             (plan (use v (send service 'version :at \"main\" :env \"staging\")) (done v)))
+             (send service 'version :at \"main\" :env \"staging\"))
            (defun outer (service) \"O.\"
-             (plan (use v (inner service)) (send service 'build :at \"main\" :version v)))")
+             (send service 'build :at \"main\" :version (inner :service service)))")
          (rev (substring concione-world-rev 0 7)))
-    (should (equal (nth 1 (concione-world "(outer (service . \"shop\"))" :objects (list shop)
+    (should (equal (nth 1 (concione-world "(outer :service \"shop\")" :objects (list shop)
                                           :compositions compositions :options '("--dry-run")))
-                   (concat "outer (service . \"shop\")\n"
-                           "├─ inner (service . \"shop\")\n"
-                           "│  ├─ shop/version (env . \"staging\") @" rev " → \"1.0\"\n"
+                   (concat "outer :service \"shop\"\n"
+                           "├─ inner :service \"shop\"\n"
+                           "│  ├─ shop/version :env \"staging\" @" rev " → \"1.0\"\n"
                            "│  └─ done \"1.0\"\n"
-                           "├─ shop/build (version . \"1.0\") @" rev " → \"shop:1.0\" (predicted)\n"
+                           "├─ shop/build :version \"1.0\" @" rev " → \"shop:1.0\" (predicted)\n"
                            "└─ done \"shop:1.0\"\n")))))
 
 (ert-deftest concione-with-confirm-each-change-is-asked ()
@@ -406,14 +391,14 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                 '((:name "build" :autonomy write :gives string :asks ((version string :doc "v")))
                   (("version=1") . "shop:1"))))
          (call (lambda (options person)
-                 (concione-world "(shop/build (at . \"main\") (version . \"1\"))" :objects (list shop)
+                 (concione-world "(shop/build :at \"main\" :version \"1\")" :objects (list shop)
                                  :options options :person person)))
-         (asked (format "(shop/build (version . \"1\")) at %s: change the world? [y/N] "
+         (asked (format "(shop/build :version \"1\") at %s: change the world? [y/N] "
                         concione-world-rev)))
     (should (equal (funcall call '("--confirm") '("y"))
-                   (list (format "(step (shop/build (version . \"1\")) (at %S) (answered \"shop:1\"))\n"
+                   (list (format "(step (shop/build :version \"1\") (at %S) (answered \"shop:1\"))\n"
                                  concione-world-rev)
-                         (concat asked (concione-tree-leaf (concione-tree) '(shop/build (version . "1")) concione-world-rev
+                         (concat asked (concione-tree-leaf (concione-tree) '(shop/build :version "1") concione-world-rev
                                                            'answered "shop:1"))
                          0)))
     (should (equal (funcall call '("--confirm") '("n"))
@@ -424,7 +409,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
 
 (ert-deftest concione-a-verb-gives-one-value-and-a-string-on-one-line ()
   (let ((answer (lambda (printed)
-                  (concione-test--receive "(shop/config (at . \"main\"))"
+                  (concione-test--receive "(shop/config :at \"main\")"
                                           (concione-test--object nil "config" '(:autonomy read)
                                                                  `(() . (ok ,printed)))))))
     ;; A string with newlines comes as one line, and goes out as one line: it reads back.
@@ -440,7 +425,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
 
 (ert-deftest concione-what-the-verb-refuses-is-passed-on-with-its-code ()
   (should (equal (concione-test--receive
-                  "(shop/version (at . \"main\") (moon . \"full\"))"
+                  "(shop/version :at \"main\" :moon \"full\")"
                   (concione-test--object nil "version" '(:autonomy read)
                                          '(("moon=full") . (err (exit 2 "" "version: unknown-word moon (asks: env)\n")))))
                  '("" "version: unknown-word moon (asks: env)\nshop/version: exit 2: version: unknown-word moon (asks: env)\n" 2))))
@@ -450,51 +435,130 @@ is told from a flake that cannot be reached, by the same tool with the same acce
   (let* ((build (concione-test--object nil "build" '(:autonomy write :types ((env (dev) (prod)))
                                                      :asks ((version string :doc "the version") (env env)))))
          (login (concione-test--object nil "enter" '(:autonomy read :asks ((access string :secret t)))))
-         (said (lambda (words &rest argv) (concione-test--receive (format "(shop/build (at . \"main\")%s)" words) build argv)))
+         (said (lambda (words &rest argv) (concione-test--receive (format "(shop/build :at \"main\"%s)" words) build argv)))
          (asks "  version, string: the version\n  env, env\n"))
     ;; With --yes, without, and dry: the same, with how the message is written.
     (dolist (argv '(nil ("--yes") ("--dry-run")))
-      (should (equal (apply said " (env . \"(dev)\")" argv)
+      (should (equal (apply said " :env \"(dev)\"" argv)
                      (list "" (concat "shop/build: version is missing: it was not started\n" asks
-                                      "  as (shop/build (at . \"main\") (version . \"TEXT\") (env . \"(dev)\"))\n")
+                                      "  as (shop/build :at \"main\" :version \"TEXT\" :env \"(dev)\")\n")
                            2))))
     (should (string-prefix-p "shop/build: it does not ask moon: it was not started\n"
-                             (nth 1 (funcall said " (version . \"1\") (env . \"dev\") (moon . \"full\")" "--yes"))))
+                             (nth 1 (funcall said " :version \"1\" :env \"dev\" :moon \"full\"" "--yes"))))
     (should (string-prefix-p "shop/build: env=moon is not env: one of (dev) (prod): it was not started\n"
-                             (nth 1 (funcall said " (version . \"1\") (env . \"moon\")" "--yes"))))
+                             (nth 1 (funcall said " :version \"1\" :env \"moon\"" "--yes"))))
     ;; A secret written as a text is not taken, and its text is not said.
-    (let ((answer (concione-test--receive "(shop/enter (at . \"main\") (access . \"TOKEN\"))" login)))
-      (should (equal answer '("" "shop/enter: access is missing: it was not started\n  access, a secret\n  a secret is given by a composition, not by a message\n" 2))))))
+    (let ((answer (concione-test--receive "(shop/enter :at \"main\" :access \"TOKEN\")" login)))
+      (should (equal answer '("" "shop/enter: access is missing: it was not started\n  access, a secret\n  as (shop/enter :at \"main\")\n  and :access, the answer of the verb that gives it, as a login\n" 2))))))
 
 (ert-deftest concione-many-messages-are-checked-before-the-first-is-done ()
   "A second message that is wrong leaves the first undone, and its answer unsaid."
   (let* ((build (concione-test--object nil "build" '(:autonomy write :asks ((version string)))
                                        '(("version=1") . (ok "\"shop:1\"\n"))))
          (said (lambda (second)
-                 (concione-test--receive (concat "(shop/build (at . \"main\") (version . \"1\"))" second) build '("--yes")))))
-    (should (equal (nth 2 (funcall said "(shop/build (at . \"main\") (version . \"1\"))")) 0))
-    (dolist (second '("(shop/build (at . \"main\"))" "(shop/build (version . \"1\"))" "(shop/build (at . \"main\") (moon . \"1\"))"))
+                 (concione-test--receive (concat "(shop/build :at \"main\" :version \"1\")" second) build '("--yes")))))
+    (should (equal (nth 2 (funcall said "(shop/build :at \"main\" :version \"1\")")) 0))
+    (dolist (second '("(shop/build :at \"main\")" "(shop/build :version \"1\")" "(shop/build :at \"main\" :moon \"1\")"))
       (pcase-let ((`(,out ,err ,code) (funcall said second)))
         (should (equal (list out code) '("" 2)))
         (should (string-prefix-p "shop/build: " err))))))
 
 (ert-deftest concione-a-word-with-no-value-is-not-sent ()
   "nil is a value that was not there: it does not go as the text nil."
-  (should (equal (concione--words '(:color nil :n 3)) '((color) (n . "3"))))
-  (should (equal (concione--pairs-wrong '((color))) "color has no value")))
+  (should (equal (concione--pairs '(:color nil :n 3)) '((color) (n . "3"))))
+  (should (equal (concione--pairs-wrong '((color))) ":color has no value")))
+
+(ert-deftest concione-an-answer-goes-where-a-text-goes ()
+  "A message in the place of a value is its answer, and `let*' gives it a name."
+  (let* ((world (append (concione-test--object nil "version" '(:autonomy read :asks ((env string)))
+                                               '(("env=prod") . (ok "\"1.0\"\n")) '(("env=prod" "--dry-run") . (ok "\"1.0\"\n")))
+                        (concione-test--object nil "build" '(:autonomy write :asks ((version string)))
+                                               '(("version=1.0") . (ok "\"shop:1.0\"\n"))
+                                               '(("version=1.0" "--predict") . (ok "\"shop:1.0\"\n")))))
+         (steps (lambda (how) (concat (concione-test--step '(shop/version (env . "prod")) '(answered "1.0"))
+                                      (concione-test--step '(shop/build (version . "1.0")) (list how "shop:1.0")))))
+         (nested "(shop/build :at \"main\" :version (shop/version :at \"main\" :env \"prod\"))")
+         (named "(let* ((at \"main\") (v (shop/version :at at :env \"prod\"))) (shop/build :at at :version v))"))
+    (should (equal (concione-test--out-code (concione-test--receive nested world '("--yes")))
+                   (list (funcall steps 'answered) 0)))
+    (should (equal (concione-test--out-code (concione-test--receive named world '("--dry-run")))
+                   (list (concat (funcall steps 'predicted) "(done \"shop:1.0\")\n") 0)))
+    ;; A change inside is a change: it stops there.
+    (should (equal (nth 2 (concione-test--receive nested world)) 2))
+    ;; All the calls are checked before the first is made.
+    (dolist (wrong '("(shop/build :at \"main\" :vresion (shop/version :at \"main\" :env \"prod\"))"
+                     "(shop/build :at \"main\" :version (shop/version :at \"main\"))"
+                     "(let* ((at (pin shop \"main\"))) (shop/build :at at :moon (shop/version :at at :env \"prod\")))"))
+      (pcase-let ((`(,out ,_ ,code) (concione-test--receive wrong world '("--yes"))))
+        (should (equal (list wrong out code) (list wrong "" 2)))))))
+
+(ert-deftest concione-a-message-is-never-given-to-emacs ()
+  (dolist (message '("(delete-file \"/\")" "(shop/build :at \"main\" :version (delete-file \"/\"))"
+                     "(let* ((x (kill-emacs))) (shop/version :at x))" "(let ((x \"a\")) (shop/version :at x))"
+                     "(send shop 'version :at \"main\")" "(wait \"9\")" "(shop/version :at (concat \"ma\" \"in\"))"
+                     "(shop/version :at 'main)" "(shop/version . \"x\")" "(let* (x) (shop/version :at x))"))
+    (pcase-let ((`(,out ,err ,code) (concione-test--receive message nil '("--yes"))))
+      (should (equal (list message out code) (list message "" 2)))
+      (should-not (string-empty-p err)))))
+
+(ert-deftest concione-a-call-stands-where-a-value-is-made-in-order ()
+  "What a composition says is as Lisp says it, with a call in the place of a value."
+  (let ((value (lambda (body)
+                 (car (last (split-string
+                             (car (concione-world "(f :x \"1\")" :compositions (format "(defun f (x) %s)\n(defun two (n) (pin shop \"main\") n)" body)
+                                                  :objects (list (concione-world-object "shop"))))
+                             "\n" t))))))
+    (pcase-dolist (`(,body . ,expected)
+                   '(("(let ((a (two :n \"2\")) (b x)) (list a b))" . ("2" "1"))
+                     ("(let ((x \"9\") (y (two :n x))) (list x y))" . ("9" "1"))
+                     ("(if (two :n nil) \"a\" (two :n \"b\") \"c\")" . "c")
+                     ("(and (two :n x) (two :n \"b\"))" . "b") ("(and (two :n nil) (error \"no\"))" . nil)
+                     ("(or (two :n nil) (two :n \"b\"))" . "b") ("(or (two :n x) (error \"no\"))" . "1")
+                     ("(cond ((two :n nil) \"a\") ((two :n \"v\")) (t \"c\"))" . "v")
+                     ("(when (two :n x) (two :n \"2\") (concat x \"!\"))" . "1!")
+                     ("(prog1 (two :n x) (two :n \"2\"))" . "1")
+                     ("(pcase (two :n x) (\"1\" (two :n \"one\")) (_ \"other\"))" . "one")
+                     ;; A body that is reached by more than one way, which pcase puts in a lambda.
+                     ("(pcase (list x x \"c\") (`(,a ,b \"d\") (two :n a)) ((and `(,a ,b ,c) (guard (equal a \"9\"))) (two :n c)) (_ (two :n (concat x \"-\")) (two :n (concat x \"+\")) (list x (two :n \"z\"))))" . ("1" "z"))
+                     ("(let* ((shop \"shop\")) (two :n x) (length (pin shop \"main\")))" . 40)
+                     ("(let ((seen 0)) (two :n x) (setq seen (1+ seen)) (two :n x) (mapcar (lambda (n) (+ n seen)) '(1)))" . (2))))
+      (should (equal (list body (read (funcall value body))) (list body (list 'done expected)))))))
+
+(ert-deftest concione-a-loop-goes-round-hundreds-of-times ()
+  "What waits for the world asks it many times, and does not run out of depth."
+  (should (equal (nth 2 (concione-world
+                         "(again :n \"300\")" :objects (list (concione-world-object "shop"))
+                         :compositions "(defun again (n) (pin shop \"main\")
+                           (if (equal n \"0\") n (again :n (number-to-string (1- (string-to-number n))))))"))
+                 0)))
+
+(ert-deftest concione-a-composition-that-cannot-run-is-said-when-it-is-read ()
+  "And not halfway, after a change."
+  (pcase-dolist (`(,body . ,why)
+                 '(("(mapcar (lambda (b) (pin shop b)) x)" . "(pin shop b) is in a lambda")
+                   ("(while x (wait 1))" . "(wait 1) is in a while")
+                   ("(g x)" . "g: \"?x")
+                   ("(g :y x)" . "g: asks no :y; asks :x")
+                   ("(g)" . "g: says no :x; asks :x")
+                   ("(let ((case-fold-search nil)) (wait x))" . "case-fold-search is a variable of Emacs")
+                   ("(pin shop)" . "(pin shop) is not a call: (pin OBJECT BRANCH)")
+                   ("(list (shop/version :env x))" . "shop/version: says no :at")))
+    (pcase-let ((`(,_ ,err ,code) (concione-world "(catalog)" :compositions (format "(defun f (x) %s)\n(defun g (x) (wait x))" body))))
+      (should (equal (list body code) (list body 2)))
+      (should (string-match-p (concat "\\`the compositions do not read: f: " (if (string-search "\"?" why) "g: " (regexp-quote why))) err)))))
 
 (ert-deftest concione-a-line-of-the-catalog-is-told-how-its-thing-is-called ()
   "Who sends back a line of the catalog is told the form of the message."
   (should (equal (concione-test--receive "(composition ship (service env) \"Ship.\")" nil)
-                 '("" "composition: a line of the catalog; a composition is called by its name: (ship (service . \"TEXT\") (env . \"TEXT\"))\n" 2)))
+                 '("" "composition: a line of the catalog; a composition is called by its name: (ship :service \"TEXT\" :env \"TEXT\")\n" 2)))
   (should (equal (concione-test--receive "(object shop \"git+ssh://git.example/shop\")" nil)
-                 '("" "object: a line of the catalog; an object is asked by its verbs: (shop/VERB (at . \"BRANCH\") ...)\n" 2)))
-  (should (equal (concione-test--receive "(moon (a . \"b\"))" nil) '("" "moon: not in the catalog\n" 2))))
+                 '("" "object: a line of the catalog; an object is asked by its verbs: (shop/VERB :at \"BRANCH\" ...)\n" 2)))
+  (should (equal (concione-test--receive "(moon :a \"b\")" nil) '("" "moon: not in the catalog\n" 2))))
 
 (ert-deftest concione-a-wrong-message-is-2-and-nothing-is-evaluated ()
   (should (equal (nth 2 (concione-test--receive "(shop/version" nil)) 2))
-  (should (equal (nth 2 (concione-test--receive "(moon/version (env . \"staging\"))" nil)) 2))
-  (should (equal (nth 2 (concione-test--receive "(shop/version (at . \"main\") (env . (kill-emacs 3)))"
+  (should (equal (nth 2 (concione-test--receive "(moon/version :env \"staging\")" nil)) 2))
+  (should (equal (nth 2 (concione-test--receive "(shop/version :at \"main\" :env (kill-emacs 3))"
                                                 (concione-test--object nil "version" '(:autonomy read))))
                  2))
   (should (equal (nth 2 (concione-test--receive "version" nil)) 2)))
@@ -515,7 +579,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                                       '(("env=moon") . (err (exit 1 "" "no moon\n"))))))
     (should (equal (concione-test--receive nil world nil nil
                                            `((,sinopia-effect-stdin
-                                              . "; two\n(shop/version (at . \"main\") (env . \"staging\"))\n(shop/version (at . \"main\") (env . \"staging\"))\n")))
+                                              . "; two\n(shop/version :at \"main\" :env \"staging\")\n(shop/version :at \"main\" :env \"staging\")\n")))
                    (list (concat (concione-test--step '(shop/version (env . "staging")) '(answered "1.0"))
                                  (concione-test--step '(shop/version (env . "staging")) '(answered "1.0")))
                          (concat (concione-test--seen '(shop/version (env . "staging")) '(answered "1.0"))
@@ -524,14 +588,14 @@ is told from a flake that cannot be reached, by the same tool with the same acce
     ;; A verb that fails leaves the rest undone.
     (should (equal (concione-test--receive nil world nil nil
                                            `((,sinopia-effect-stdin
-                                              . "(shop/version (at . \"main\") (env . \"moon\"))\n(shop/version (at . \"main\") (env . \"staging\"))\n")))
+                                              . "(shop/version :at \"main\" :env \"moon\")\n(shop/version :at \"main\" :env \"staging\")\n")))
                    '("" "no moon\nshop/version: exit 1: no moon\n" 1)))
     ;; Nothing is done if a message does not read.
     (should (equal (concione-test--receive nil world nil nil
-                                           `((,sinopia-effect-stdin . "(shop/version (at . \"main\") (env . \"staging\"))\n(shop/version")))
+                                           `((,sinopia-effect-stdin . "(shop/version :at \"main\" :env \"staging\")\n(shop/version")))
                    '("" "the message does not read: (shop/version\n" 2)))
     (should (equal (car (concione-test--receive nil world nil nil
-                                                `((,sinopia-effect-stdin . "(shop/version (at . \"main\") (env . \"staging\"))\n(moon)"))))
+                                                `((,sinopia-effect-stdin . "(shop/version :at \"main\" :env \"staging\")\n(moon)"))))
                    ""))
     (should (equal (nth 2 (concione-test--receive nil world nil nil `((,sinopia-effect-stdin . "  \n")))) 2))
     (should (equal (nth 2 (concione-test--receive nil world '("--moon"))) 2))))
@@ -569,9 +633,9 @@ is told from a flake that cannot be reached, by the same tool with the same acce
 (ert-deftest concione-a-composition-binds-each-answer-into-the-next-message ()
   (let ((at `(at . ,concione-test--rev)))
     (should (equal (concione-test--out-code
-                    (concione-test--receive "(ship (service . \"shop\") (env . \"prod\"))" concione-test--ship '("--yes")))
+                    (concione-test--receive "(ship :service \"shop\" :env \"prod\")" concione-test--ship '("--yes")))
                    (list (concat
-                          (concione-test--step '(pin "shop" "prod") `(answered ,concione-test--rev))
+                          (concione-test--step '(pin shop "prod") `(answered ,concione-test--rev))
                           (concione-test--step `(shop/version ,at (env . "prod")) '(answered "1.0"))
                           (concione-test--step `(shop/build ,at (version . "1.0")) '(answered "shop:1.0"))
                           (concione-test--step `(shop/publish ,at (image . "shop:1.0") (to . "registry/shop:1.0"))
@@ -579,16 +643,16 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                           "(done \"registry/shop:1.0\")\n")
                          0)))
     ;; Without --yes, it stops at the first change, before it is made.
-    (should (equal (cdr (concione-test--last (concione-test--receive "(ship (service . \"shop\") (env . \"prod\"))" concione-test--ship)))
+    (should (equal (cdr (concione-test--last (concione-test--receive "(ship :service \"shop\" :env \"prod\")" concione-test--ship)))
                    '("shop/build changes the world: again with --yes or --confirm, or try with --dry-run\n" 2)))))
 
 (ert-deftest concione-a-dry-composition-is-its-prediction ()
   (let ((at `(at . ,concione-test--rev)))
     (should (equal (concione-test--out-code
-                    (concione-test--receive "(ship (service . \"shop\") (env . \"prod\"))" concione-test--ship
+                    (concione-test--receive "(ship :service \"shop\" :env \"prod\")" concione-test--ship
                                             '("--dry-run")))
                    (list (concat
-                          (concione-test--step '(pin "shop" "prod") `(answered ,concione-test--rev))
+                          (concione-test--step '(pin shop "prod") `(answered ,concione-test--rev))
                           (concione-test--step `(shop/version ,at (env . "prod")) '(answered "1.0"))
                           (concione-test--step `(shop/build ,at (version . "1.0")) '(predicted "shop:1.0"))
                           (concione-test--step `(shop/publish ,at (image . "shop:1.0") (to . "registry/shop:1.0"))
@@ -597,7 +661,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                          0))))
   ;; An object that a prediction changed is not asked again.
   (should (equal (concione-test--out-code
-                  (concione-test--receive "(rebuild (service . \"shop\"))"
+                  (concione-test--receive "(rebuild :service \"shop\")"
                                          (append (concione-test--object nil "build" '(:autonomy write)
                                                                         '(("version=1.0" "--predict") . (ok "\"shop:1.0\"\n")))
                                                  (concione-test--object nil "version" '(:autonomy read)))
@@ -609,7 +673,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
 
 (ert-deftest concione-a-verb-that-fails-ends-the-composition ()
   (should (equal (concione-test--last
-                  (concione-test--receive "(rebuild (service . \"shop\"))"
+                  (concione-test--receive "(rebuild :service \"shop\")"
                                          (concione-test--object nil "build" '(:autonomy write)
                                                                 '(("version=1.0") . (err (exit 1 "step 1\n" "no disk\n"))))
                                                                 '("--yes")))
@@ -618,7 +682,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
 (ert-deftest concione-a-composition-decides-on-the-values-and-goes-round ()
   (let ((world (cons '(("sleep" "30") . (ok ""))
                      (concione-test--object nil "version" '(:autonomy read) '(("env=staging") . (ok "\"0.9\"\n"))))))
-    (should (equal (concione-test--last (concione-test--receive "(settled (service . \"shop\") (tries . \"2\"))" world))
+    (should (equal (concione-test--last (concione-test--receive "(settled :service \"shop\" :tries \"2\")" world))
                    (list (concat (concione-test--step '(shop/version (env . "staging")) '(answered "0.9"))
                                  (concione-test--step '(shop/version (env . "staging")) '(answered "0.9")))
                          "it does not come\n" 1)))))
@@ -626,7 +690,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
 (ert-deftest concione-a-value-of-a-sum-goes-to-the-verb-as-lisp ()
   (should (equal (concione-test--out-code
                   (concione-test--receive
-                  "(aim (service . \"shop\"))"
+                  "(aim :service \"shop\")"
                   (concione-test--object nil "version" '(:autonomy read)
                                          '(("target=(commit \"0123\")") . (ok "\"1.0\"\n")))))
                  (list (concat (concione-test--step '(shop/version (target . "(commit \"0123\")"))
@@ -636,7 +700,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
 
 (ert-deftest concione-an-answer-is-of-the-type-the-verb-gives ()
   (let ((count (lambda (answer)
-                 (concione-test--receive "(shop/count (at . \"main\"))"
+                 (concione-test--receive "(shop/count :at \"main\")"
                                          (concione-test--object nil "count" '(:autonomy read :gives nat)
                                                                 `(() . (ok ,answer)))))))
     (should (equal (funcall count "7\n")
@@ -646,7 +710,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
 
 (ert-deftest concione-dry-a-wait-is-said-and-not-waited ()
   (should (equal (car (concione-test--receive
-                       "(settled (service . \"shop\") (tries . \"1\"))"
+                       "(settled :service \"shop\" :tries \"1\")"
                        (concione-test--object nil "version" '(:autonomy read)
                                               '(("env=staging" "--dry-run") . (ok "\"1.0\"\n")))
                        '("--dry-run")))
@@ -670,8 +734,8 @@ is told from a flake that cannot be reached, by the same tool with the same acce
               . (ok ,(concat (prin1-to-string to) "\n"))))))
          (login '(shop/login (to . "registry.example/shop")))
          (publish (lambda (secret) `(shop/publish (image . "shop:1") (to . ,to) (access . ,secret))))
-         (real (concione-test--receive "(publish-there (service . \"shop\"))" world '("--yes")))
-         (dry (concione-test--receive "(publish-there (service . \"shop\"))" world '("--dry-run"))))
+         (real (concione-test--receive "(publish-there :service \"shop\")" world '("--yes")))
+         (dry (concione-test--receive "(publish-there :service \"shop\")" world '("--dry-run"))))
     ;; The access is said by its name; its text is nowhere.
     (should (equal (concione-test--out-code real)
                    (list (concat (concione-test--step login '(answered (secret shop/login)))
@@ -686,59 +750,59 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                            (format "%S\n" (list 'done to)))))))
 
 (ert-deftest concione-a-composition-is-called-with-its-words ()
-  (should (equal (concione-test--receive "(ship (service . \"shop\"))" nil)
-                 '("" "ship: says no env; asks service env\n" 2)))
+  (should (equal (concione-test--receive "(ship :service \"shop\")" nil)
+                 '("" "ship: says no :env; asks :service :env\n" 2)))
   ;; Each wrong word is named, and the right form said where it can be.
-  (should (equal (concione-test--receive "(ship (service . \"shop\") (env . \"prod\") (moon . \"x\"))" nil)
-                 '("" "ship: asks no moon; asks service env\n" 2)))
-  (should (equal (concione-test--receive "(ship (service \"shop\") (env . \"prod\"))" nil)
-                 '("" "ship: (service \"shop\") is not a pair: write (service . \"shop\")\n" 2)))
-  (should (equal (concione-test--receive "(ship (service . shop) (env . \"prod\"))" nil)
-                 '("" "ship: (service . shop) is not a pair: the value is a text, (service . \"shop\")\n" 2)))
-  (should (equal (concione-test--receive "(ship (service . \"a\") (service . \"b\") (env . \"prod\"))" nil)
-                 '("" "ship: says service twice; asks service env\n" 2))))
+  (should (equal (concione-test--receive "(ship :service \"shop\" :env \"prod\" :moon \"x\")" nil)
+                 '("" "ship: asks no :moon; asks :service :env\n" 2)))
+  (should (equal (concione-test--receive "(ship :service shop :env \"prod\")" nil)
+                 '("" "shop: not a value here; a text is written \"shop\"\n" 2)))
+  (should (equal (concione-test--receive "(ship (service . \"shop\") :env \"prod\")" nil)
+                 '("" "ship: (service . \"shop\") is not a word: write :service \"shop\"; asks :service :env\n" 2)))
+  (should (equal (concione-test--receive "(ship :service \"a\" :service \"b\" :env \"prod\")" nil)
+                 '("" "ship: says :service twice; asks :service :env\n" 2))))
 
 (ert-deftest concione-an-error-in-a-translation-is-a-wrong-call ()
-  (should (equal (concione-test--receive "(moor (env . \"moon\"))" nil)
+  (should (equal (concione-test--receive "(moor :env \"moon\")" nil)
                  '("" "moor: no branch for moon\n" 2))))
 
 (ert-deftest concione-an-error-after-the-first-message-ends-the-call-with-1 ()
   (should (equal (concione-test--last
                   (concione-test--receive
-                  "(bump (service . \"shop\"))"
+                  "(bump :service \"shop\")"
                   (concione-test--object nil "version" '(:autonomy read) '(("env=staging") . (ok "\"1.0\"\n")))))
                  (list (concione-test--step '(shop/version (env . "staging")) '(answered "1.0"))
                        "after shop/version: Wrong type argument: number-or-marker-p, \"1.0\"\n"
                        1))))
 
 (ert-deftest concione-the-words-after-optional-may-be-left-out ()
-  (should (equal (concione-test--out-code (concione-test--receive "(greet (name . \"you\"))" nil))
+  (should (equal (concione-test--out-code (concione-test--receive "(greet :name \"you\")" nil))
                  '("(done \"hello you\")\n" 0)))
-  (should (equal (car (concione-test--receive "(greet (greeting . \"ciao\") (name . \"you\"))" nil))
+  (should (equal (car (concione-test--receive "(greet :greeting \"ciao\" :name \"you\")" nil))
                  "(done \"ciao you\")\n"))
-  (should (equal (concione-test--receive "(greet (greeting . \"ciao\"))" nil)
-                 '("" "greet: says no name; asks name [greeting]\n" 2)))
-  (should (equal (nth 2 (concione-test--receive "(greet (name . \"a\") (name . \"b\"))" nil)) 2))
+  (should (equal (concione-test--receive "(greet :greeting \"ciao\")" nil)
+                 '("" "greet: says no :name; asks :name [:greeting]\n" 2)))
+  (should (equal (nth 2 (concione-test--receive "(greet :name \"a\" :name \"b\")" nil)) 2))
   (should (string-search "(composition greet (name &optional greeting)"
                          (car (concione-test--receive "(catalog)" nil)))))
 
 (ert-deftest concione-a-composition-that-gives-a-value-is-done ()
-  (should (equal (concione-test--receive "(feeder (env . \"prod\"))" nil)
+  (should (equal (concione-test--receive "(feeder :env \"prod\")" nil)
                  '("(done \"main\")\n" "" 0))))
 
 (ert-deftest concione-a-composition-with-rest-does-not-read ()
   (should (equal (cdr (seq-take (sinopia-effect-denote
                                  (concione-receive '(:compositions "/c.el")
                                                    (sinopia-script-input :argv '("(catalog)")))
-                                 (list :files '(("/c.el" . "(defun all (&rest xs) (plan (done xs)))"))))
+                                 (list :files '(("/c.el" . "(defun all (&rest xs) xs)"))))
                                 3))
                  '("the compositions do not read: all: a message gives each word by its name, and &rest has none\n"
                    2))))
 
 (ert-deftest concione-at-is-a-text ()
   "A value is a text or a secret: t is neither, and nothing else is looked at."
-  (should (equal (concione-test--receive "(shop/version (at . t) (env . \"staging\"))" nil)
-                 '("" "shop/version: (at . t) is not a pair: the value is a text, (at . \"t\")\n" 2))))
+  (should (equal (concione-test--receive "(shop/version :at t :env \"staging\")" nil)
+                 '("" "t: not a value here; a text is written \"t\"\n" 2))))
 
 (ert-deftest concione-an-address-with-a-query-keeps-it ()
   (should (equal (concione--at-url "git+ssh://h/shop?dir=svc" "main") "git+ssh://h/shop?dir=svc&ref=main"))
@@ -750,7 +814,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
   (should (equal (concione-test--out-code
                   (seq-take (sinopia-effect-denote
                             (concione-receive '(:catalog "/k.eld")
-                                              (sinopia-script-input :argv '("(sub/version (at . \"main\"))")))
+                                              (sinopia-script-input :argv '("(sub/version :at \"main\")")))
                             (list :files '(("/k.eld" . "((sub . \"git+ssh://h/shop?dir=svc\"))"))
                                   :commands
                                   `((("nix" "flake" "metadata" "--refresh" "--json" "git+ssh://h/shop?dir=svc&ref=main")
@@ -792,7 +856,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
   ;; pushed after the commit was asked does not change what runs.
   (let ((app (concat "git+ssh://git.example/shop?rev=" (concione-test--rev-of "preview") "#version")))
     (should (equal (concione-test--asked
-                    "(shop/version (at . \"preview\") (env . \"preview\"))"
+                    "(shop/version :at \"preview\" :env \"preview\")"
                     (concione-test--object "preview" "version" '(:autonomy read)
                                            '(("env=preview") . (ok "\"1.0\"\n"))))
                    `(("nix" "flake" "metadata" "--refresh" "--json" "git+ssh://git.example/shop?ref=preview")
@@ -800,13 +864,13 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                      ("nix" "run" ,app "--" "env=preview"))))))
 
 (ert-deftest concione-what-a-commit-says-of-itself-is-asked-once ()
-  ;; The same verb twice, of a library given `send': one describe, two calls.
+  ;; The same verb twice, of a composition called twice: one describe, two calls.
   (let* ((world (concione-test--object nil "version" '(:autonomy read) '(("env=staging") . (ok "\"1.0\"\n"))))
          (app (concat "git+ssh://git.example/shop?rev=" (concione-test--rev-of nil) "#version"))
-         (asked (concione-test--asked "(twice (service . \"shop\"))" world)))
+         (asked (concione-test--asked "(twice :service \"shop\")" world)))
     (should (= (seq-count (lambda (command) (equal command `("nix" "run" ,app "--" "describe"))) asked) 1))
     (should (= (seq-count (lambda (command) (equal command `("nix" "run" ,app "--" "env=staging"))) asked) 2))
-    (should (equal (concione-test--out-code (concione-test--receive "(twice (service . \"shop\"))" world))
+    (should (equal (concione-test--out-code (concione-test--receive "(twice :service \"shop\")" world))
                    (list (concat (concione-test--step '(shop/version (env . "staging")) '(answered "1.0"))
                                  (concione-test--step '(shop/version (env . "staging")) '(answered "1.0"))
                                  "(done (\"v1.0\" \"v1.0\"))\n")
@@ -815,20 +879,20 @@ is told from a flake that cannot be reached, by the same tool with the same acce
 (ert-deftest concione-a-verb-of-another-interface-is-not-asked ()
   (let ((world (lambda (interface)
                  (concione-test--object nil "version" interface '(("env=staging") . (ok "\"1.0\"\n"))))))
-    (should (equal (concione-test--receive "(shop/version (at . \"main\") (env . \"staging\"))"
+    (should (equal (concione-test--receive "(shop/version :at \"main\" :env \"staging\")"
                                            (funcall world '(:interface "2.0" :autonomy read)))
                    '("" "shop/version: speaks interface \"2.0\", and this gateway 1\n" 1)))
-    (should (equal (concione-test--receive "(shop/version (at . \"main\") (env . \"staging\"))"
+    (should (equal (concione-test--receive "(shop/version :at \"main\" :env \"staging\")"
                                            (funcall world '(:autonomy reads)))
                    '("" "shop/version: says autonomy reads: read or write\n" 1)))
-    (should (equal (nth 2 (concione-test--receive "(shop/version (at . \"main\") (env . \"staging\"))"
+    (should (equal (nth 2 (concione-test--receive "(shop/version :at \"main\" :env \"staging\")"
                                                   (funcall world '(:interface "1.3" :autonomy read))))
                    0))))
 
 (ert-deftest concione-dry-a-verb-that-reads-is-asked-dry ()
   ;; One that only reads answers as ever; one that is not what it says, says what it would do.
   (should (equal (concione-test--receive
-                  "(shop/version (at . \"main\") (env . \"staging\"))"
+                  "(shop/version :at \"main\" :env \"staging\")"
                   (concione-test--object nil "version" '(:autonomy read)
                                          '(("env=staging" "--dry-run") . (ok "\"1.0\"\n")))
                   '("--dry-run"))
@@ -839,9 +903,9 @@ is told from a flake that cannot be reached, by the same tool with the same acce
   (let ((build (concione-test--object nil "build" '(:autonomy write)
                                       '(("version=1") . (ok ""))
                                       '(("version=1" "--predict") . (ok "")))))
-    (should (equal (concione-test--receive "(shop/build (at . \"main\") (version . \"1\"))" build '("--yes"))
+    (should (equal (concione-test--receive "(shop/build :at \"main\" :version \"1\")" build '("--yes"))
                    '("" "shop/build: did not give one value\n" 1)))
-    (should (equal (nth 2 (concione-test--receive "(shop/build (at . \"main\") (version . \"1\"))" build '("--dry-run")))
+    (should (equal (nth 2 (concione-test--receive "(shop/build :at \"main\" :version \"1\")" build '("--dry-run")))
                    1))))
 
 ;;;; The verbs of an object
@@ -857,8 +921,8 @@ the names, and only those are described."
                         (concione-test--object nil "version" '(:autonomy read :asks ((env string))))
                         (concione-test--object nil "build" '(:autonomy write))
                         (concione-test--object nil "old" '(:interface "0.9" :autonomy read))))
-         (asked (concione-test--asked "(verbs shop (at . \"main\"))" world)))
-    (should (equal (concione-test--receive "(verbs shop (at . \"main\"))" world)
+         (asked (concione-test--asked "(verbs shop :at \"main\")" world)))
+    (should (equal (concione-test--receive "(verbs shop :at \"main\")" world)
                    (list (concat
                           "(verb shop/build (:name \"build\" :autonomy write :interface \"1.0\"))\n"
                           "(verb shop/old (wrong \"speaks interface \\\"0.9\\\", and this gateway 1\"))\n"
@@ -867,33 +931,39 @@ the names, and only those are described."
     ;; An app that is not a verb is never run, not even to describe itself.
     (should-not (seq-find (lambda (command) (member (concat "git+ssh://git.example/shop?rev=" rev "#wipe") command))
                           asked))
-    (should (equal (nth 2 (concione-test--receive "(verbs moon (at . \"main\"))" world)) 2))))
+    (should (equal (nth 2 (concione-test--receive "(verbs moon :at \"main\")" world)) 2))))
 
-(ert-deftest concione-help-says-how-with-the-catalog ()
-  "--help answers on the standard output, with 0, and its examples are the catalog's."
+(ert-deftest concione-help-says-how-and-what-it-says-is-right ()
+  "--help answers on the standard output, with 0; a wrong call is told the same, with 2."
   (pcase-let ((`(,out ,err ,code) (concione-test--receive nil nil '("--help"))))
     (should (equal (list err code) '("" 0)))
-    (should (string-search "concione '(verbs shop (at . \"BRANCH\"))'" out))
-    (should (string-search "concione '(shop-test-registry (image . \"TEXT\"))'" out)))
-  ;; A wrong call is told the same, on its error, with 2; with no catalog, names in capitals.
-  (should (string-search "(OBJECT/VERB (at . \"BRANCH\")"
-                         (nth 1 (sinopia-effect-denote
-                                 (concione-receive nil (sinopia-script-input :argv '("--moon"))))))))
+    (should (equal (seq-take (sinopia-effect-denote
+                              (concione-receive nil (sinopia-script-input :argv '("--moon"))))
+                             3)
+                   (list "" out 2)))
+    ;; Each message it shows is one, where there are a shop and a ship.
+    (let ((context (list :objects '(("shop" . "url")) :compositions '((ship (service env) "")) :bodies '((ship wait 1))))
+          (start 0) (shown 0))
+      (while (string-match "concione \\(?:--dry-run \\)?'\\((\\(?:[^']\\)*)\\)'" out start)
+        (let ((message (car (read-from-string (match-string 1 out)))))
+          (setq start (match-end 0) shown (1+ shown))
+          (should-not (concione--message-wrong context message))))
+      (should (= shown 6)))))
 
 (ert-deftest concione-no-branch-is-taken-for-granted ()
   "A message to an object, a list of verbs and a send all say their at: a wrong call, else."
-  (should (equal (concione-test--receive "(shop/version (env . \"staging\"))" nil)
-                 '("" "shop/version: says no at: a branch, a tag or a commit, as (at . \"BRANCH\")\n" 2)))
+  (should (equal (concione-test--receive "(shop/version :env \"staging\")" nil)
+                 '("" "shop/version: says no :at, a branch, a tag or a commit, as :at \"BRANCH\"\n" 2)))
   (should (equal (concione-test--receive "(verbs shop)" nil)
-                 '("" "verbs shop: says no at, as (verbs shop (at . \"BRANCH\"))\n" 2)))
+                 '("" "verbs shop: says no :at, as (verbs shop :at \"BRANCH\")\n" 2)))
   ;; A composition with a send that says no :at is refused when its file is read, before
   ;; anything is done.
   (should (equal (seq-take (sinopia-effect-denote
                             (concione-receive '(:compositions "/c.el")
                                               (sinopia-script-input :argv '("(catalog)")))
-                            (list :files '(("/c.el" . "(defun v (s) (plan (send s 'version :env \"x\")))"))))
+                            (list :files '(("/c.el" . "(defun v (s) (send s 'version :env \"x\"))"))))
                            3)
-                 '("" "the compositions do not read: v: (send s 'version :env \"x\") says no :at, a branch, a tag or a commit\n" 2))))
+                 '("" "the compositions do not read: v: (send s 'version ...): says no :at, a branch, a tag or a commit, as :at \"BRANCH\"\n" 2))))
 
 (ert-deftest concione-compositions-that-do-not-read-are-a-wrong-call ()
   (should (equal (nth 2 (seq-take (sinopia-effect-denote

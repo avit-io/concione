@@ -3,32 +3,52 @@
 
 * Un defun
 
-Una composizione è un =defun= del file delle composizioni. Il suo valore
-sono /passi/ (=sinopia-steps=): una riga per passo, =(use NOME PASSI)=, e
-l'ultima che li chiude.
+Una composizione è un =defun= del file delle composizioni che parla agli
+oggetti. È scritta nella lingua dei messaggi (capitolo 1): un verbo si
+chiama come una funzione, e la sua risposta va dove va un valore.
 
 #+begin_src emacs-lisp :eval no
 (defun ship (service env)
   "Bring to ENV the last commit of its branch."
-  (plan
-    (use at      (pin service env))
-    (use version (send service 'version :at at :env env))
-    (use image   (send service 'build   :at at :version version))
+  (let* ((at      (pin service env))
+         (version (send service 'version :at at :env env))
+         (image   (send service 'build   :at at :version version)))
     (send service 'publish :at at :image image)))
 #+end_src
 
-Oltre a =plan=, =use=, =done= e =fail=, parla agli oggetti con tre:
+Ciò che parla agli oggetti sono le chiamate:
 
 | forma                            | dà                                         |
 |----------------------------------+--------------------------------------------|
-| =(send OGGETTO VERBO :at RIF :PAROLA VALORE...)= | la risposta del verbo a RIF |
+| =(OGGETTO/VERBO :at RIF :PAROLA VALORE...)= | la risposta del verbo a RIF     |
+| =(send OGGETTO VERBO :at RIF :PAROLA VALORE...)= | lo stesso, quando l'oggetto è un parametro |
 | =(pin OGGETTO RAMO)=             | il commit a cui è ora il ramo              |
+| =(COMPOSIZIONE :PAROLA VALORE...)= | il valore di un'altra composizione       |
 | =(wait SECONDI)=                 | niente: aspetta; a secco non aspetta       |
+| =(fail TESTO)=                   | niente: il giro finisce lì, e dice perché  |
 
-Il resto è Lisp: ciò che decide su un valore è un =if= o un =cond= di
-passi, un ciclo è una funzione che richiama sé stessa. Un messaggio la
-chiama per nome, con le sue parole per nome: =(ship (service . "shop")
-(env . "prod"))=.
+Il resto è Emacs Lisp. Una chiamata sta dovunque un valore si fa in
+ordine: in un =let*=, in un =if=, un =cond= o un =pcase=, fra gli
+argomenti di una funzione. Un ciclo è una composizione che richiama sé
+stessa.
+
+Non sta in un =lambda= o in un =while=, che Emacs fa girare per conto
+suo. Il file è guardato tutto quando si legge: una chiamata lì, una senza
+=:at=, o una parola che l'altra composizione non chiede, sono dette prima
+di fare qualunque cosa, e non a metà giro.
+
+#+begin_src emacs-lisp
+(concione-world "(catalog)" :compositions
+                "(defun versions (envs)
+                   (mapcar (lambda (env) (shop/version :at \"main\" :env env)) envs))")
+#+end_src
+
+#+RESULTS:
+: ("" "the compositions do not read: versions: (shop/version :at \"main\" :env env) is in a lambda, which Emacs runs by itself: a composition goes round by calling itself
+: " 2)
+
+Un =defun= che non parla a nessun oggetto è una funzione, e una
+composizione la chiama come ogni funzione: =(branch-of env)=.
 
 * Un giro intero
 
@@ -46,29 +66,27 @@ chiama per nome, con le sue parole per nome: =(ship (service . "shop")
 (defconst compositions
   "(defun ship (service env)
      \"Build what ENV wants.\"
-     (plan
-       (use at      (pin service \"main\"))
-       (use version (send service 'version :at at :env env))
-       (send service 'build :at at :version version)))
+     (let ((at (pin service \"main\")))
+       (send service 'build :at at :version (send service 'version :at at :env env))))
 
    (defun greet (name &optional greeting)
      \"Greet NAME, with GREETING or hello.\"
-     (plan (done (concat (or greeting \"hello\") \" \" name))))")
+     (concat (or greeting \"hello\") \" \" name))")
 
-(concione-world "(ship (service . \"shop\") (env . \"prod\"))"
+(concione-world "(ship :service \"shop\" :env \"prod\")"
                 :objects (list shop) :compositions compositions :options '("--yes"))
 #+end_src
 
 #+RESULTS:
 #+begin_example
-("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
-(step (shop/version (env . \"prod\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-(step (shop/build (version . \"1.0\")) (at \"0000000000000000000000000000000000000000\") (answered \"shop:1.0\"))
+("(step (pin shop \"main\") (answered \"0000000000000000000000000000000000000000\"))
+(step (shop/version :env \"prod\") (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+(step (shop/build :version \"1.0\") (at \"0000000000000000000000000000000000000000\") (answered \"shop:1.0\"))
 (done \"shop:1.0\")
-" "ship (service . \"shop\") (env . \"prod\")
-├─ pin \"shop\" \"main\" → \"0000000000000000000000000000000000000000\"
-├─ shop/version (env . \"prod\") @0000000 → \"1.0\"
-├─ shop/build (version . \"1.0\") @0000000 → \"shop:1.0\"
+" "ship :service \"shop\" :env \"prod\"
+├─ pin shop \"main\" → \"0000000000000000000000000000000000000000\"
+├─ shop/version :env \"prod\" @0000000 → \"1.0\"
+├─ shop/build :version \"1.0\" @0000000 → \"shop:1.0\"
 └─ done \"shop:1.0\"
 " 0)
 #+end_example
@@ -79,49 +97,42 @@ a chi è al terminale: il passo vero, con il suo commit. Un no ferma il
 giro, codice 2.
 
 #+begin_src emacs-lisp
-(concione-world "(ship (service . \"shop\") (env . \"prod\"))"
+(concione-world "(ship :service \"shop\" :env \"prod\")"
                 :objects (list shop) :compositions compositions
                 :options '("--confirm") :person '("n"))
 #+end_src
 
 #+RESULTS:
-: ("(step (pin \"shop\" \"main\") (answered \"0000000000000000000000000000000000000000\"))
-: (step (shop/version (env . \"prod\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: " "ship (service . \"shop\") (env . \"prod\")
-: ├─ pin \"shop\" \"main\" → \"0000000000000000000000000000000000000000\"
-: ├─ shop/version (env . \"prod\") @0000000 → \"1.0\"
-: (shop/build (version . \"1.0\")) at 0000000000000000000000000000000000000000: change the world? [y/N] shop/build: not confirmed
+: ("(step (pin shop \"main\") (answered \"0000000000000000000000000000000000000000\"))
+: (step (shop/version :env \"prod\") (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+: " "ship :service \"shop\" :env \"prod\"
+: ├─ pin shop \"main\" → \"0000000000000000000000000000000000000000\"
+: ├─ shop/version :env \"prod\" @0000000 → \"1.0\"
+: (shop/build :version \"1.0\") at 0000000000000000000000000000000000000000: change the world? [y/N] shop/build: not confirmed
 : " 2)
 
 * Le parole
 
 Le parole dopo =&optional= si possono omettere, e valgono =nil=. Una
-parola che la composizione non chiede, una che manca, una detta due volte
-o una coppia scritta male è un messaggio sbagliato. L'errore nomina la
-prima parola sbagliata e, dove può, la forma giusta: =(service "shop")=
-non è una coppia, si scrive =(service . "shop")=.
+parola che la composizione non chiede, una che manca o una detta due volte
+è un messaggio sbagliato, e l'errore dice quali chiede.
 
 #+begin_src emacs-lisp
 (seq-map (lambda (text) (concione-world text :compositions compositions))
-         '("(greet (name . \"shop\"))"
-           "(greet (name . \"shop\") (greeting . \"ciao\"))"
-           "(greet (moon . \"full\"))"))
+         '("(greet :name \"shop\")"
+           "(greet :name \"shop\" :greeting \"ciao\")"
+           "(greet :moon \"full\")"))
 #+end_src
 
 #+RESULTS:
 : (("(done \"hello shop\")
-: " "greet (name . \"shop\")
-: └─ done \"hello shop\"
-: " 0) ("(done \"ciao shop\")
-: " "greet (name . \"shop\") (greeting . \"ciao\")
-: └─ done \"ciao shop\"
-: " 0) ("" "greet: asks no moon; asks name [greeting]
+: " "" 0) ("(done \"ciao shop\")
+: " "" 0) ("" "greet: asks no :moon; asks :name [:greeting]
 : " 2))
 
 * Dove stanno
 
 Le composizioni sono codice, e il loro file è fidato come uno script.
 Chi lo scrive è chi usa il motore (capitolo 9): il motore non ne ha
-nessuna. Una libreria che parla agli oggetti non ha i quattro: li riceve
-come argomenti, =(shop-release #'send service)=, e fa i suoi passi con
-=concione-plan=, che è =plan=.
+nessuna. Ciò che il file richiede con =require= sono funzioni che
+aiutano: a parlare agli oggetti sono i =defun= di quel file.

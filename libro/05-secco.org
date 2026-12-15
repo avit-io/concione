@@ -30,27 +30,25 @@ si fanno. Il passo dice =predicted= invece di =answered=.
 (defconst compositions
   "(defun ship (service)
      \"Build the version of staging.\"
-     (plan
-       (use version (send service 'version :at \"main\" :env \"staging\"))
-       (send service 'build :at \"main\" :version version)))
+     (send service 'build :at \"main\"
+           :version (send service 'version :at \"main\" :env \"staging\")))
 
    (defun rebuild (service)
      \"Build, and ask the version again.\"
-     (plan
-       (use _ (send service 'build :at \"main\" :version \"1.0\"))
-       (send service 'version :at \"main\" :env \"staging\")))")
+     (send service 'build :at \"main\" :version \"1.0\")
+     (send service 'version :at \"main\" :env \"staging\"))")
 
-(concione-world "(ship (service . \"shop\"))" :objects (list shop)
+(concione-world "(ship :service \"shop\")" :objects (list shop)
                 :compositions compositions :options '("--dry-run"))
 #+end_src
 
 #+RESULTS:
-: ("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: (step (shop/build (version . \"1.0\")) (at \"0000000000000000000000000000000000000000\") (predicted \"shop:1.0\"))
+: ("(step (shop/version :env \"staging\") (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+: (step (shop/build :version \"1.0\") (at \"0000000000000000000000000000000000000000\") (predicted \"shop:1.0\"))
 : (done \"shop:1.0\")
-: " "ship (service . \"shop\")
-: ├─ shop/version (env . \"staging\") @0000000 → \"1.0\"
-: ├─ shop/build (version . \"1.0\") @0000000 → \"shop:1.0\" (predicted)
+: " "ship :service \"shop\"
+: ├─ shop/version :env \"staging\" @0000000 → \"1.0\"
+: ├─ shop/build :version \"1.0\" @0000000 → \"shop:1.0\" (predicted)
 : └─ done \"shop:1.0\"
 : " 0)
 
@@ -62,16 +60,16 @@ giro a secco si ferma lì, lo dice col passo =(unpredictable)= e col
 codice 3.
 
 #+begin_src emacs-lisp
-(concione-world "(rebuild (service . \"shop\"))" :objects (list shop)
+(concione-world "(rebuild :service \"shop\")" :objects (list shop)
                 :compositions compositions :options '("--dry-run"))
 #+end_src
 
 #+RESULTS:
-: ("(step (shop/build (version . \"1.0\")) (at \"0000000000000000000000000000000000000000\") (predicted \"shop:1.0\"))
-: (step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (unpredictable))
-: " "rebuild (service . \"shop\")
-: ├─ shop/build (version . \"1.0\") @0000000 → \"shop:1.0\" (predicted)
-: ├─ shop/version (env . \"staging\") @0000000 → ? (unpredictable)
+: ("(step (shop/build :version \"1.0\") (at \"0000000000000000000000000000000000000000\") (predicted \"shop:1.0\"))
+: (step (shop/version :env \"staging\") (at \"0000000000000000000000000000000000000000\") (unpredictable))
+: " "rebuild :service \"shop\"
+: ├─ shop/build :version \"1.0\" @0000000 → \"shop:1.0\" (predicted)
+: ├─ shop/version :env \"staging\" @0000000 → ? (unpredictable)
 : " 3)
 
 Il 3 non è un errore, ed è diverso da 0: un giro a secco finito a metà non
@@ -84,17 +82,17 @@ Con =--yes= lo stesso giro risponde dove prima prevedeva; l'uscita ha
 la stessa forma.
 
 #+begin_src emacs-lisp
-(concione-world "(ship (service . \"shop\"))" :objects (list shop) :compositions compositions
+(concione-world "(ship :service \"shop\")" :objects (list shop) :compositions compositions
                 :options '("--yes"))
 #+end_src
 
 #+RESULTS:
-: ("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: (step (shop/build (version . \"1.0\")) (at \"0000000000000000000000000000000000000000\") (answered \"shop:1.0\"))
+: ("(step (shop/version :env \"staging\") (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+: (step (shop/build :version \"1.0\") (at \"0000000000000000000000000000000000000000\") (answered \"shop:1.0\"))
 : (done \"shop:1.0\")
-: " "ship (service . \"shop\")
-: ├─ shop/version (env . \"staging\") @0000000 → \"1.0\"
-: ├─ shop/build (version . \"1.0\") @0000000 → \"shop:1.0\"
+: " "ship :service \"shop\"
+: ├─ shop/version :env \"staging\" @0000000 → \"1.0\"
+: ├─ shop/build :version \"1.0\" @0000000 → \"shop:1.0\"
 : └─ done \"shop:1.0\"
 : " 0)
 
@@ -107,12 +105,12 @@ di farlo, e la chiamata è sbagliata: codice 2. Non c'è da fidarsi di ciò
 che una composizione dice di sé: lo tiene Sinopia, passo per passo.
 
 #+begin_src emacs-lisp
-(concione-world "(ship (service . \"shop\"))" :objects (list shop) :compositions compositions)
+(concione-world "(ship :service \"shop\")" :objects (list shop) :compositions compositions)
 #+end_src
 
 #+RESULTS:
-: ("(step (shop/version (env . \"staging\")) (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
-: " "ship (service . \"shop\")
-: ├─ shop/version (env . \"staging\") @0000000 → \"1.0\"
+: ("(step (shop/version :env \"staging\") (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+: " "ship :service \"shop\"
+: ├─ shop/version :env \"staging\" @0000000 → \"1.0\"
 : shop/build changes the world: again with --yes or --confirm, or try with --dry-run
 : " 2)

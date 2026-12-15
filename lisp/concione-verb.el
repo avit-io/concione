@@ -255,23 +255,26 @@ WORD TEXT TYPE)."
 (defun concione-verb-call-wrong (verb pairs)
   "Why PAIRS, of word and text or secret, are not a call of VERB: a reason, or nil.
 VERB is what it says of itself, with its :types.  It is asked before the verb is
-started, of what the verb checks again when it is.  The reason is (missing-word
+started, of what the verb checks again when it is.  A value that is not known
+yet is `later', and fits.  The reason is (missing-word
 WORD), (unknown-word WORD) or (not-of-type WORD TEXT TYPE).  A VERB that says no
 :asks, or says them in a way not known here, is left to answer for itself."
   (let ((types (plist-get verb :types))
         (asks (plist-get verb :asks)))
     (unless (or (not (plist-member verb :asks)) (concione-verb--wrong verb types))
-      (let* ((fits (lambda (word pair)
+      (let* ((later (lambda (pair) (eq (cdr pair) 'later)))
+             (fits (lambda (word pair)
                      (and (eq (car word) (car pair))
-                          (eq (and (concione-verb-word-secret-p word) t)
-                              (and (sinopia-secret-p (cdr pair)) t)))))
+                          (or (funcall later pair)
+                              (eq (and (concione-verb-word-secret-p word) t)
+                              (and (sinopia-secret-p (cdr pair)) t))))))
              (unknown (seq-find (lambda (pair) (not (assq (car pair) asks))) pairs))
              (missing (seq-find (lambda (word) (not (seq-some (lambda (pair) (funcall fits word pair)) pairs)))
                                 asks)))
         (cond (unknown (list 'unknown-word (car unknown)))
               (missing (list 'missing-word (car missing)))
               (t (pcase (concione-verb--typed
-                         verb types (seq-remove (lambda (pair) (sinopia-secret-p (cdr pair))) pairs))
+                         verb types (seq-remove (lambda (pair) (or (funcall later pair) (sinopia-secret-p (cdr pair)))) pairs))
                    (`(err ,reason) reason))))))))
 
 (defun concione-verb--pairs (verb arguments)

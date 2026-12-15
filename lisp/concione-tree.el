@@ -7,12 +7,12 @@
 ;; error, as the call goes.  A tree is a cell with the depth of the node that is open: the
 ;; lines come in the order the call is done, and each is made when its turn comes.
 ;;
-;;   ship (service . "shop")
-;;   ├─ pin "shop" "main" → "0123456789abcdef…"
-;;   ├─ check (service . "shop")
-;;   │  ├─ shop/version (env . "staging") @0123456 → "1.0"
+;;   ship :service "shop"
+;;   ├─ pin shop "main" → "0123456789abcdef…"
+;;   ├─ check :service "shop"
+;;   │  ├─ shop/version :env "staging" @0123456 → "1.0"
 ;;   │  └─ done "1.0"
-;;   ├─ shop/build (version . "1.0") @0123456 → "shop:1.0"
+;;   ├─ shop/build :version "1.0" @0123456 → "shop:1.0"
 ;;   └─ done "shop:1.0"
 
 ;;; Code:
@@ -54,10 +54,10 @@ HOW is answered, predicted or unpredictable."
             ('predicted (format "%s (predicted)" (concione-tree--show value)))
             (_ "? (unpredictable)"))))
 
-(defun concione-tree-open (tree name pairs)
-  "The line that opens, in TREE, the node of composition NAME called with PAIRS."
+(defun concione-tree-open (tree message)
+  "The line that opens, in TREE, the node of the composition that MESSAGE calls."
   (prog1 (format "%s%s\n" (concione-tree--prefix (car tree) nil)
-                 (concione-tree--message (cons name pairs)))
+                 (concione-tree--message message))
     (setcar tree (1+ (car tree)))))
 
 (defun concione-tree-close (tree value)
