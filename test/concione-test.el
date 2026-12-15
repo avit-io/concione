@@ -466,6 +466,18 @@ is told from a flake that cannot be reached, by the same tool with the same acce
     (let ((answer (concione-test--receive "(shop/enter (at . \"main\") (access . \"TOKEN\"))" login)))
       (should (equal answer '("" "shop/enter: access is missing: it was not started\n  access, a secret\n  a secret is given by a composition, not by a message\n" 2))))))
 
+(ert-deftest concione-many-messages-are-checked-before-the-first-is-done ()
+  "A second message that is wrong leaves the first undone, and its answer unsaid."
+  (let* ((build (concione-test--object nil "build" '(:autonomy write :asks ((version string)))
+                                       '(("version=1") . (ok "\"shop:1\"\n"))))
+         (said (lambda (second)
+                 (concione-test--receive (concat "(shop/build (at . \"main\") (version . \"1\"))" second) build '("--yes")))))
+    (should (equal (nth 2 (funcall said "(shop/build (at . \"main\") (version . \"1\"))")) 0))
+    (dolist (second '("(shop/build (at . \"main\"))" "(shop/build (version . \"1\"))" "(shop/build (at . \"main\") (moon . \"1\"))"))
+      (pcase-let ((`(,out ,err ,code) (funcall said second)))
+        (should (equal (list out code) '("" 2)))
+        (should (string-prefix-p "shop/build: " err))))))
+
 (ert-deftest concione-a-word-with-no-value-is-not-sent ()
   "nil is a value that was not there: it does not go as the text nil."
   (should (equal (concione--words '(:color nil :n 3)) '((color) (n . "3"))))
