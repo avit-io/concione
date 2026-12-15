@@ -445,6 +445,14 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                                          '(("moon=full") . (err (exit 2 "" "version: unknown-word moon (asks: env)\n")))))
                  '("" "version: unknown-word moon (asks: env)\nshop/version: exit 2: version: unknown-word moon (asks: env)\n" 2))))
 
+(ert-deftest concione-a-line-of-the-catalog-is-told-how-its-thing-is-called ()
+  "Who sends back a line of the catalog is told the form of the message."
+  (should (equal (concione-test--receive "(composition ship (service env) \"Ship.\")" nil)
+                 '("" "composition: a line of the catalog; a composition is called by its name: (ship (service . \"TEXT\") (env . \"TEXT\"))\n" 2)))
+  (should (equal (concione-test--receive "(object shop \"git+ssh://git.example/shop\")" nil)
+                 '("" "object: a line of the catalog; an object is asked by its verbs: (shop/VERB (at . \"BRANCH\") ...)\n" 2)))
+  (should (equal (concione-test--receive "(moon (a . \"b\"))" nil) '("" "moon: not in the catalog\n" 2))))
+
 (ert-deftest concione-a-wrong-message-is-2-and-nothing-is-evaluated ()
   (should (equal (nth 2 (concione-test--receive "(shop/version" nil)) 2))
   (should (equal (nth 2 (concione-test--receive "(moon/version (env . \"staging\"))" nil)) 2))
@@ -817,19 +825,19 @@ the names, and only those are described."
   "--help answers on the standard output, with 0, and its examples are the catalog's."
   (pcase-let ((`(,out ,err ,code) (concione-test--receive nil nil '("--help"))))
     (should (equal (list err code) '("" 0)))
-    (should (string-search "concione '(verbs shop (at . \"main\"))'" out))
+    (should (string-search "concione '(verbs shop (at . \"BRANCH\"))'" out))
     (should (string-search "concione '(shop-test-registry (image . \"TEXT\"))'" out)))
   ;; A wrong call is told the same, on its error, with 2; with no catalog, names in capitals.
-  (should (string-search "(OBJECT/VERB (at . \"main\")"
+  (should (string-search "(OBJECT/VERB (at . \"BRANCH\")"
                          (nth 1 (sinopia-effect-denote
                                  (concione-receive nil (sinopia-script-input :argv '("--moon"))))))))
 
 (ert-deftest concione-no-branch-is-taken-for-granted ()
   "A message to an object, a list of verbs and a send all say their at: a wrong call, else."
   (should (equal (concione-test--receive "(shop/version (env . \"staging\"))" nil)
-                 '("" "shop/version: says no at: a branch, a tag or a commit, as (at . \"main\")\n" 2)))
+                 '("" "shop/version: says no at: a branch, a tag or a commit, as (at . \"BRANCH\")\n" 2)))
   (should (equal (concione-test--receive "(verbs shop)" nil)
-                 '("" "verbs shop: says no at, as (verbs shop (at . \"main\"))\n" 2)))
+                 '("" "verbs shop: says no at, as (verbs shop (at . \"BRANCH\"))\n" 2)))
   ;; A composition with a send that says no :at is refused when its file is read, before
   ;; anything is done.
   (should (equal (seq-take (sinopia-effect-denote

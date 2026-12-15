@@ -80,10 +80,10 @@ and what a wrong call is told."
      "       concione [--dry-run | --yes | --confirm] [--story] < a file of messages\n"
      "A message is Lisp, read and never run.  A word is (WORD . \"TEXT\").\n"
      (funcall example "(catalog)" "what there is")
-     (funcall example (format "(verbs %s (at . \"main\"))" object)
-              (format "the verbs of %s at main" object))
-     (funcall example (format "(%s/VERB (at . \"main\") (WORD . \"TEXT\")...)" object)
-              (format "a verb of %s at main" object))
+     (funcall example (format "(verbs %s (at . \"BRANCH\"))" object)
+              (format "the verbs of %s at a branch" object))
+     (funcall example (format "(%s/VERB (at . \"BRANCH\") (WORD . \"TEXT\")...)" object)
+              (format "a verb of %s at a branch" object))
      (funcall example
               (if composition
                   (format "(%s %s)" (car composition)
@@ -391,7 +391,7 @@ symbols to strings or secrets.  The verb is first asked to describe itself."
         ;; `at' goes into the address of the flake: a text, never a secret.
         ;; No branch is taken for granted: which commit a verb is asked at is always said.
         ((guard (not (assq 'at pairs)))
-         (concione-fail (format "%s/%s: says no at: a branch, a tag or a commit, as (at . \"main\")"
+         (concione-fail (format "%s/%s: says no at: a branch, a tag or a commit, as (at . \"BRANCH\")"
                                 object verb)
                         2))
         ((guard (not (stringp (alist-get 'at pairs))))
@@ -680,6 +680,19 @@ with the head of the message."
           (mapconcat (lambda (composition) (concione-line (cons 'composition composition)))
                      (plist-get context :compositions))))
 
+(defun concione--unknown (context message)
+  "Why MESSAGE, whose head CONTEXT does not know, is not one.
+A line of the catalog sent back is told how its thing is called."
+  (pcase message
+    ((and `(composition ,name . ,_) (guard (assq name (plist-get context :compositions))))
+     (format "%s: a line of the catalog; a composition is called by its name: (%s%s)" (car message) name
+             (mapconcat (lambda (word) (format " (%s . \"TEXT\")" word))
+                        (car (concione--args (nth 1 (assq name (plist-get context :compositions))))) "")))
+    ((and `(object ,name . ,_) (guard (assoc (format "%s" name) (plist-get context :objects))))
+     (format "%s: a line of the catalog; an object is asked by its verbs: (%s/VERB (at . \"BRANCH\") ...)"
+             (car message) name))
+    (`(,head . ,_) (format "%s: not in the catalog" head))))
+
 (defun concione--message-plan (context message)
   "The plan of MESSAGE in CONTEXT."
   (pcase-exhaustive (concione--addressee context message)
@@ -687,11 +700,11 @@ with the head of the message."
     (`(verbs ,object ,pairs)
      (pcase pairs
        (`((at . ,(and at (pred stringp)))) (concione-verbs context object at))
-       (_ (concione-fail (format "verbs %s: says no at, as (verbs %s (at . \"main\"))" object object) 2))))
+       (_ (concione-fail (format "verbs %s: says no at, as (verbs %s (at . \"BRANCH\"))" object object) 2))))
     (`(composition ,composition ,pairs) (concione--compose composition pairs))
     (`(object ,object ,verb ,pairs)
      (funcall (concione-send (append '(:direct t) context) object verb pairs) #'ignore))
-    (`(err (unknown ,head)) (concione-fail (format "%s: not in the catalog" head) 2))
+    (`(err (unknown ,_)) (concione-fail (concione--unknown context message) 2))
     (`(err (not-a-message ,message)) (concione-fail (format "%S: not a message" message) 2))))
 
 (defun concione--sequence (context text)
