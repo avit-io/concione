@@ -56,7 +56,7 @@
 (require 'concione-tree)
 
 (defconst concione-options
-  '((dry-run flag "do the readings, and say what would change instead of changing it")
+  '((dry-run flag "do every reading for real, an access too; say what would change instead")
     (yes flag "let every step change the world, without asking")
     (confirm flag "ask at the terminal before each step that would change the world")
     (story flag "show here what commands tell, as it comes, and keep no file of it")
@@ -93,6 +93,7 @@ and what a wrong call is told."
               (format "the composition %s" (if composition (car composition) "COMPOSITION")))
      "at is a branch, a tag or a commit, and it is always said.\n"
      "Without --yes or --confirm nothing changes the world: a call that would is stopped first.\n"
+     "What is seen is the tree of the call; what its commands told is in the file story: says.\n"
      (mapconcat (pcase-lambda (`(,name ,_ ,doc)) (format "  --%-10s%s" name doc))
                 (seq-remove (lambda (option) (eq (car option) 'help)) concione-options)
                 "\n"))))
