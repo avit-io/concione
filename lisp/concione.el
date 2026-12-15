@@ -146,7 +146,7 @@ They are read and never evaluated.  After the last one only blanks and
 comments may follow: what does not read gives (err REST), with the text from
 where the reading stopped."
   (named-let next ((start 0) (messages nil))
-    (if (string-match-p "\\`\\(?:[ \t\n]\\|;[^\n]*\\)*\\'" (substring text start))
+    (if (string-match-p "\\`\\(?:[ \t\n]\\|;[^\n]*\\(?:\n\\|\\'\\)\\)*\\'" (substring text start))
         (sinopia-ok (reverse messages))
       (pcase (sinopia-try (lambda () (read-from-string text start)))
         (`(ok (,message . ,end)) (next end (cons message messages)))

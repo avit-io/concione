@@ -461,6 +461,16 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                  2))
   (should (equal (nth 2 (concione-test--receive "version" nil)) 2)))
 
+(ert-deftest concione-comments-do-not-cost-more-than-their-length ()
+  ;; Twenty lines of comment before a message are read at once, not in 2^20 ways: a second
+  ;; is far more than they need, and far less than the ways would take.
+  (let ((text (concat (mapconcat (lambda (_) ";; a line ; of comment\n") (number-sequence 1 20) "")
+                      "(a)\n;; and after\n; the last, with no end of line"))
+        (start (float-time)))
+    (should (equal (concione-messages text) '(ok ((a)))))
+    (should (< (- (float-time) start) 1))
+    (should (equal (concione-messages "(a) b (") '(err " (")))))
+
 (ert-deftest concione-the-standard-input-is-a-sequence-of-messages ()
   (let ((world (concione-test--object nil "version" '(:autonomy read)
                                       '(("env=staging") . (ok "\"1.0\"\n"))
