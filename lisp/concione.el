@@ -756,7 +756,7 @@ A line of the catalog sent back is told how its thing is called."
     (`(err (not-a-message ,message)) (concione-fail (format "%S: not a message" message) 2))))
 
 (defun concione--checked (context messages k)
-  "The plan of K, a function of nothing, if each of MESSAGES is a call that can be made.
+  "The plan of K, a function of nothing, if each of MESSAGES can be sent.
 Each verb is reached and describes itself, in CONTEXT, and none is started: the
 first call that is wrong is said, and nothing is done."
   (named-let next ((messages messages))
