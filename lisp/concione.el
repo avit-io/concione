@@ -282,6 +282,12 @@ of the composition: the story has the steps.  If it fails, it tells why."
   "The last line that ERROR, what a command said on its error, has, or nil."
   (car (last (split-string error "\n" t "[ \t]+"))))
 
+(defun concione--no-object-p (result)
+  "Whether RESULT, of the building of a flake, says that it has no `object'."
+  (pcase result
+    (`(err (exit ,_ ,_ ,error))
+     (string-match-p "does not provide attribute .*\\bobject\\b" error))))
+
 (defun concione--commit (object url at code k)
   "The plan that goes on with K of the commit at which AT of OBJECT is now.
 URL is the address of its flake, AT a commit, a branch or a tag.  A whole
@@ -318,6 +324,17 @@ be reached, and the call ends with 1."
                           (_ (concione-fail (format "%s: does not say the commit of %s" object at))))))
                      result)))))))))
 
+(defun concione--answer-built (who rev k)
+  "A continuation for the result of the building of the flake of WHO at REV.
+On ok, K of what it printed.  A flake with no `object' is of a repository
+that was not brought to this gateway, or not yet at that commit: it is said."
+  (let ((answer (concione--answer who k)))
+    (lambda (result)
+      (if (concione--no-object-p result)
+          (concione-fail (format "%s: does not answer this gateway at %s: its flake has no package `object', as lib.object makes"
+                                 who (substring rev 0 7)))
+        (funcall answer result)))))
+
 (defun concione--said (context who url rev k)
   "The plan that goes on with K of the flake at URL at REV, built.
 K takes where it is built, and what it says of itself: an alist from the name
@@ -331,8 +348,8 @@ cannot be asked."
         (funcall k (cadr known) (cddr known))
       (list (sinopia-effect-ask
              (concione--quiet (concione--built-argv url rev))
-             (concione--answer
-              who
+             (concione--answer-built
+              who rev
               (lambda (out)
                 (let ((built (car (split-string out "\n" t "[ \t]+"))))
                   (if (not (and built (file-name-absolute-p built)))

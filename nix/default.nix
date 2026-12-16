@@ -2,6 +2,7 @@
 #
 #   emacs.nix    ConciOne as a package of Emacs
 #   object.nix   a repository that answers, built: one package
+#   verbs.nix    the same, as the apps of before: for the passage
 #   gateway.nix  the gateway made someone's
 #   checks.nix   what `nix flake check' holds
 #   site.nix     the book as a site
@@ -28,6 +29,8 @@ in
     # A repository that answers: `lib.object pkgs { inherit self; }' is the package that the
     # gateway builds once for a commit, and then speaks to: bin/verb, and what it says of itself.
     object = import ./object.nix { inherit sinopia lisp; };
+    # The old way, an app a verb, beside `object' until every gateway is this one.
+    verbs = import ./verbs.nix { inherit (self.lib) object; };
     # The gateway made someone's: `lib.gateway pkgs { catalog; compositions; }' is a package
     # whose bin/concione answers with those objects and those compositions, and nothing else.
     gateway = import ./gateway.nix { inherit sinopia lisp; script = ../bin/concione.el; };

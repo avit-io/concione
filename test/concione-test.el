@@ -989,6 +989,15 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                    '("" "shop: does not say its verbs\n" 1)))
     (should (equal (funcall verbs (funcall built "\n"))
                    '("" "shop: nix does not say where it is built\n" 1)))
+    ;; One not brought to `object' yet is told so; any other failure of nix is said as it is.
+    (dolist (case `(("error: flake 'git+ssh://h/shop' does not provide attribute 'packages.x86_64-linux.object' or 'object'"
+                     . ,(format "shop: does not answer this gateway at %s: its flake has no package `object', as lib.object makes\n"
+                                (substring rev 0 7)))
+                    ("error: no network" . "shop: exit 1: error: no network\n")))
+      (should (equal (funcall verbs (cons (concione--built-argv "git+ssh://git.example/shop" rev)
+                                          `(err (exit 1 "" ,(car case)))))
+                     ;; What nix told comes first, as of any command that fails.
+                     (list "" (concat (car case) (cdr case)) 1))))
     ;; A repository that says no verb has none.
     (should (equal (funcall verbs (funcall built (concat (concione-test--built rev) "\n")) (funcall said ""))
                    '("" "" 0)))))

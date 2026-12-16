@@ -114,6 +114,11 @@ un verbo è ciò che gli si chiede per primo. Un verbo dice di sé un'interfacci
 packages.x86_64-linux.object = concione.lib.object pkgs { inherit self; };   # lo script è ./verbs.el
 ```
 
+Finché c'è in giro un gateway di prima, che chiede un'app per verbo, un repository può offrire
+anche quelle, accanto a `object`: `apps.x86_64-linux = concione.lib.verbs pkgs { inherit self;
+script = ./verbs.el; names = [ "version" ]; }`. È solo per il passaggio: i gateway si cambiano
+per ultimi, e prima della 1.0 sparisce.
+
 I nomi dei verbi stanno nel Lisp e basta: il flake non ne nomina nessuno. Il gateway chiede
 ogni verbo a un solo commit: un ramo o un tag diventa prima un commit, lì il repository si
 costruisce, e di ciò che è costruito si legge che cosa dice di sé e si chiama il verbo. A mano:
