@@ -48,8 +48,8 @@ Si prova senza nix, con =concione-verb-try=:
 
 * Un verbo che cambia qualcosa
 
-=:autonomy write=, e ogni cambiamento con =concione-run= (o =concione-live=,
-se chi guarda deve vederlo mentre va); ciò che legge con =concione-ask=. Si prova con =--predict=: deve raccontare
+=:autonomy write=, e ogni cambiamento con =concione-live=, che chi guarda
+vede mentre va; ciò che legge con =concione-ask=. Si prova con =--predict=: deve raccontare
 =would ...= e dare lo stesso valore che darebbe davvero (capitoli 2 e 5).
 Un verbo che legge soltanto dice =read=, e allora non può scrivere.
 

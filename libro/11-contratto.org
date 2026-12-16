@@ -37,14 +37,14 @@ Uno script di verbi scrive Emacs Lisp e queste funzioni, e nient'altro:
 #+end_src
 
 #+RESULTS:
-: (concione-verb-main concione-give concione-fail concione-say concione-ask concione-run concione-live concione-read concione-write concione-input concione-told concione-name concione-env concione-get concione-self concione-why concione-verb-try concione-verb-files concione-verb-load)
+: (concione-verb-main concione-give concione-fail concione-say concione-ask concione-live concione-read concione-write concione-input concione-told concione-name concione-env concione-get concione-self concione-why concione-verb-try concione-verb-files concione-verb-load)
 
 | funzione                                   | che cosa fa                                             |
 |--------------------------------------------+---------------------------------------------------------|
 | =concione-verb-main=                       | l'ultima riga dello script: i verbi, e i tipi           |
 | =concione-give=, =concione-fail=           | dà il valore; esce col racconto e un codice             |
 | =concione-say=                             | una riga del racconto                                   |
-| =concione-ask=, =concione-run=, =concione-live= | un comando che legge; che cambia; che cambia in diretta |
+| =concione-ask=, =concione-live=            | un comando che legge; uno che cambia, e si vede mentre va |
 | =concione-read=, =concione-write=          | un file                                                 |
 | =concione-input=                           | un comando col segreto sull'ingresso                    |
 | =concione-told=                            | un comando, e che cosa racconta mentre va               |
