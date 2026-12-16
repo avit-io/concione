@@ -1,14 +1,15 @@
-# A repository that answers.
+# A repository that answers, built: one package of its flake.
 #
-# Nix says three things of it, and no more: where its source is at this commit, with what
-# programs its verbs run, and that what it says of itself is built closed off from the world.
-# Which verbs there are, what they ask and what they do is in its script, in Lisp: Nix names
-# none of them.
+#   packages.${system}.object = concione.lib.object pkgs { inherit self; programs = [ pkgs.git ]; };
 #
-#   let object = concione.lib.object pkgs { inherit self; programs = [ pkgs.git ]; }; in {
-#     apps.${system}.verb = object.app;         # nix run FLAKE#verb -- VERB WORD=VALUE...
-#     packages.${system}.verbs = object.verbs;  # what it says of itself at this commit
-#   }
+#   bin/verb                  the repository, answering: verb VERB WORD=VALUE...
+#   share/concione/verbs      what it says of itself at this commit: every verb, a line each
+#
+# Nix is asked of a repository once for a commit: to build this.  Then the gateway speaks to
+# what is built, and Nix is not asked again.  So Nix says three things, and no more: where
+# the source is at this commit, with what programs its verbs run, and that what the
+# repository says of itself is written closed off from the world.  Which verbs there are,
+# what they ask and what they do is in its script, in Lisp: Nix names none of them.
 #
 # `self' is the flake of the repository: it answers for that repository at that commit, from
 # wherever it is called.  `script' is its verbs, whose last line is `concione-verb-main';
@@ -30,19 +31,15 @@ let
     };
   };
 in
+pkgs.runCommand "object"
 {
-  # The repository, answering: the verb is its first argument.
-  app = {
-    type = "app";
-    program = "${verb}/bin/verb";
-    meta.description = "The repository, answering: the verb is its first argument";
-  };
-
-  # What the repository says of itself: every verb, a line each.  It depends on the commit
-  # and on nothing else, so it is a derivation: built once for a commit, with no network and
-  # no world to read, and never again on a machine that has it.
-  verbs = pkgs.runCommand "verbs" { } ''
-    export HOME=$TMPDIR
-    ${verb}/bin/verb describe > $out
-  '';
-}
+  # nix run FLAKE#object -- VERB WORD=VALUE..., for who asks by hand.
+  meta.mainProgram = "verb";
+  meta.description = "The repository, answering concione: bin/verb, and what it says of itself";
+} ''
+  export HOME=$TMPDIR
+  mkdir -p $out/bin $out/share/concione
+  ln -s ${verb}/bin/verb $out/bin/verb
+  # It depends on the commit and on nothing else: here there is no network, and no world to read.
+  $out/bin/verb describe > $out/share/concione/verbs
+''

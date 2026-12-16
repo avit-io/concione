@@ -37,7 +37,7 @@ fra le parole: al suo posto c'è il commit in cui si è risolta.
 : " 0))
 
 Il verbo non vede =:at=: lo vede l'indirizzo del flake, che diventa
-=...?rev=COMMIT#verb=. Così il giro, riletto, dice di ogni risposta a
+=...?rev=COMMIT#object=. Così il giro, riletto, dice di ogni risposta a
 che commit è stata data: lo stesso messaggio a quel commit risponde lo
 stesso.
 

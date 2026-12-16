@@ -25,9 +25,9 @@ quelle composizioni, e con nient'altro.
 
 * I verbi di un repository
 
-Un repository che risponde è un'app sola del suo flake, =verb=. Lo script
-è uno solo, e finisce con =concione-verb-main=; il verbo è ciò che all'app
-si chiede per primo.
+Un repository che risponde è un pacchetto solo del suo flake, =object=. Lo
+script è uno solo, e finisce con =concione-verb-main=; dentro il pacchetto
+c'è =bin/verb=, e il verbo è ciò che gli si chiede per primo.
 
 #+begin_src emacs-lisp :eval no
 ;;; verbs.el --- The verbs of shop  -*- lexical-binding: t; -*-
@@ -44,27 +44,31 @@ si chiede per primo.
 #+end_src
 
 #+begin_src nix :eval no
-let object = concione.lib.object pkgs { inherit self; }; in {   # lo script è ./verbs.el
-  apps.x86_64-linux.verb = object.app;          # il repository, che risponde
-  packages.x86_64-linux.verbs = object.verbs;   # ciò che dice di sé a questo commit
-}
+packages.x86_64-linux.object = concione.lib.object pkgs { inherit self; };   # lo script è ./verbs.el
 #+end_src
 
+| nel pacchetto          | che cos'è                                                |
+|------------------------+----------------------------------------------------------|
+| =bin/verb=             | il repository, che risponde: =verb VERBO PAROLA=VALORE=  |
+| =share/concione/verbs= | ciò che dice di sé a quel commit: ogni verbo una riga    |
+
 Il flake non nomina nessun verbo: i loro nomi stanno nello script, e
-basta. Ciò che il repository dice di sé, ogni verbo una riga, dipende dal
-commit e da nient'altro: per questo =verbs= è una derivazione. Nix la
-costruisce una volta per commit, chiusa al mondo, ed è quella che il
-gateway legge quando gli si chiede =(verbs shop :at "main")= o prima di
-chiamare un verbo. Per sapere che cosa un repository offre non si lancia
-niente di suo.
+basta. Di un repository a un commit il gateway chiede a Nix una cosa sola,
+una volta: costruirlo (=nix build ...?rev=COMMIT#object=). Poi parla a ciò
+che è costruito, e a Nix non chiede più. Ciò che il repository dice di sé
+dipende dal commit e da nient'altro: è scritto mentre lo si costruisce,
+chiuso al mondo, ed è quello che il gateway legge quando gli si chiede
+=(verbs shop :at "main")= o prima di chiamare un verbo. Per sapere che cosa
+un repository offre non si lancia niente di suo; e a un commit già visto un
+giro non costa niente di Nix.
 
 * Che cosa Nix dice a Lisp
 
 Nix non sa niente di ConciOne. Dice dove sta un repository a un commit,
 con che cosa girano i suoi verbi, e quanto chiuso al mondo è ciò che si
 costruisce; che cosa vogliono dire sta in Lisp. Da Nix a Lisp passa un
-valore solo, in JSON, in una variabile che mette l'app e non chi la
-chiama, e lo legge un file solo, =lisp/concione-self.el=.
+valore solo, in JSON, in una variabile che mette ciò che Nix costruisce e
+non chi lo chiama, e lo legge un file solo, =lisp/concione-self.el=.
 
 | chi           | la variabile     | che cosa dice                                  |
 |---------------+------------------+------------------------------------------------|

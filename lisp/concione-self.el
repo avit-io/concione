@@ -7,7 +7,7 @@
 ;; they run, and how closed off; what the things mean is said here, in Lisp.
 ;;
 ;; So Nix says one value to who it starts, and no more: JSON, in one variable of the
-;; environment, set by the app of the flake and not by who calls it.
+;; environment, set by what Nix built and not by who calls it.
 ;;
 ;;   CONCIONE_SELF   to a repository that answers: where its source is, and at which commit
 ;;                   {"root": "/nix/store/...-source", "rev": "0123...", "count": 12}

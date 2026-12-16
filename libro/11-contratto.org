@@ -15,10 +15,10 @@ Ciò che passa fra il gateway e un verbo, come processi:
 
 | che cosa            | come                                                              |
 |---------------------+-------------------------------------------------------------------|
-| un repository       | un'app sola del suo flake, =verb= (=lib.object= la fa)             |
-| un verbo            | ciò che all'app si chiede per primo: =verb VERBO PAROLA=VALORE=    |
-| ciò che dice di sé  | =verbs=, una derivazione del flake: ogni verbo una riga di Lisp,   |
-|                     | la sua interfaccia (capitolo 2); è ciò che l'app dà a =describe=   |
+| un repository       | un pacchetto solo del suo flake, =object= (=lib.object= lo fa)     |
+| un verbo            | ciò che al suo =bin/verb= si chiede per primo: =VERBO PAROLA=VALORE= |
+| ciò che dice di sé  | =share/concione/verbs=: ogni verbo una riga di Lisp, la sua        |
+|                     | interfaccia (capitolo 2); è ciò che =bin/verb describe= dà         |
 | le parole           | =PAROLA=VALORE=, ciascuna col suo tipo e un =:doc= (capitolo 3)   |
 | un segreto          | sull'ingresso standard, mai fra gli argomenti (capitolo 8)        |
 | ciò che dà          | un valore, una riga di Lisp sull'uscita standard (capitolo 4)     |

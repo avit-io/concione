@@ -3,8 +3,8 @@
 ;; Package-Requires: ((emacs "30.1") (sinopia "0.1.0"))
 
 ;;; Commentary:
-;; A repository that answers is one app of its flake, `verb', and a verb is what it is asked
-;; first: `nix run FLAKE#verb -- deploy env=staging'.  It is run there.  The interface of a
+;; A repository that answers is one package of its flake, `object'; in it is `bin/verb', and a
+;; verb is what it is asked first: `verb deploy env=staging'.  It is run there.  The interface of a
 ;; verb is a value, and it is born 1.0: what it asks and what it gives, each word with its type.
 ;;
 ;;   (:name "deploy" :interface "1.0" :autonomy write :doc "Bring the image to the cluster."

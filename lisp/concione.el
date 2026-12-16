@@ -238,20 +238,25 @@ URL may have its own query, as ?dir=: AT is added to it."
             (if (string-match-p concione--rev at) "rev=" "ref=")
             at)))
 
-(defun concione--argv (url rev verb words)
-  "The command that asks VERB, with WORDS, of the flake at URL at the commit REV.
-A repository that answers is one app of its flake, `verb', and the verb is
-what it is asked first.  REV is whole, so nothing is refreshed: what is at a
-commit does not change."
-  `("nix" "run" ,(concat (concione--at-url url rev) "#verb") "--" ,verb ,@words))
+(defun concione--built-argv (url rev)
+  "The command that builds the flake at URL at the commit REV, and says where.
+A repository that answers is one package of its flake, `object': Nix is asked
+of it once for a commit, and then it is spoken to where it is built.  REV is
+whole, so nothing is refreshed: what is at a commit does not change, and built
+once it is not built again."
+  `("nix" "build" "--no-link" "--print-out-paths" ,(concat (concione--at-url url rev) "#object")))
 
-(defun concione--said-argv (url rev)
-  "The command that gives what the flake at URL at the commit REV says of itself.
-What a repository says of itself depends on its commit and on nothing else: it
-is `verbs', a derivation of its flake.  Nix builds it once for a commit, closed
-off from the world, and here gives its text; asked again, of any machine that
-has it, nothing is run."
-  `("nix" "eval" "--raw" ,(concat (concione--at-url url rev) "#verbs") "--apply" "builtins.readFile"))
+(defun concione--argv (built verb words)
+  "The command that asks VERB, with WORDS, of the repository built at BUILT.
+It is its `bin/verb', and the verb is what it is asked first.  Nix is not
+asked again: BUILT is where it put the repository at its commit."
+  `(,(concat built "/bin/verb") ,verb ,@words))
+
+(defun concione--said-path (built)
+  "The file where the repository built at BUILT says what it is.
+Every verb, a line each: it was written as the repository was built, closed
+off from the world."
+  (concat built "/share/concione/verbs"))
 
 (defun concione--interfaces (text)
   "The interfaces that TEXT holds, a line each, as a repository says them.
@@ -314,34 +319,42 @@ be reached, and the call ends with 1."
                      result)))))))))
 
 (defun concione--said (context who url rev k)
-  "The plan that goes on with K of what the flake at URL at REV says of itself.
-K takes an alist from the name of each of its verbs to its interface.  A commit
-does not change, so what it said once in the call of CONTEXT is not asked
-again.  WHO is said if it cannot be asked."
+  "The plan that goes on with K of the flake at URL at REV, built.
+K takes where it is built, and what it says of itself: an alist from the name
+of each of its verbs to its interface.  Nix builds it once for a commit; what
+it said once in the call of CONTEXT is not asked again.  WHO is said if it
+cannot be asked."
   (let* ((described (plist-get context :described))
          (key (list url rev))
          (known (assoc key (car described))))
     (if known
-        (funcall k (cdr known))
+        (funcall k (cadr known) (cddr known))
       (list (sinopia-effect-ask
-             (concione--quiet (concione--said-argv url rev))
+             (concione--quiet (concione--built-argv url rev))
              (concione--answer
               who
-              (lambda (text)
-                (pcase (concione--interfaces text)
-                  ('nil (if (string-empty-p (string-trim text))
-                            (funcall k nil)
-                          (concione-fail (format "%s: does not say its verbs" who))))
-                  (said
-                   ;; ponytail: filled as the plan is done, as :predicted.
-                   (when described (setcar described (cons (cons key said) (car described))))
-                   (funcall k said))))))))))
+              (lambda (out)
+                (let ((built (car (split-string out "\n" t "[ \t]+"))))
+                  (if (not (and built (file-name-absolute-p built)))
+                      (concione-fail (format "%s: nix does not say where it is built" who))
+                    (list (sinopia-effect-read
+                           (concione--said-path built)
+                           (lambda (read)
+                             (pcase (pcase read (`(ok ,text) (list 'ok text (concione--interfaces text))))
+                               ((or `(ok ,_ ,(and said (pred identity)))
+                                    (and `(ok ,(pred string-blank-p) nil) (let said nil)))
+                                ;; ponytail: filled as the plan is done, as :predicted.
+                                (when described
+                                  (setcar described (cons (cons key (cons built said)) (car described))))
+                                (funcall k built said))
+                               (_ (concione-fail (format "%s: does not say its verbs" who))))))))))))))))
 
 (defun concione--describe (context url rev verb k)
-  "The plan that goes on with K of what VERB of URL at REV says of itself.
-Nil if the repository has no verb of that name."
+  "The plan that goes on with K of VERB of the flake at URL at REV.
+K takes what VERB says of itself, nil if the repository has no verb of that
+name, and where the repository is built."
   (concione--said context verb url rev
-                  (lambda (said) (funcall k (cdr (assoc verb said))))))
+                  (lambda (built said) (funcall k (cdr (assoc verb said)) built))))
 
 (defun concione--call-wrong (name at interface pairs)
   "Why PAIRS do not call the verb NAME, which says INTERFACE of itself, or nil.
@@ -437,7 +450,7 @@ or try with --dry-run" name)
 (defun concione--reach (context object verb at pairs k)
   "The plan that reaches VERB of OBJECT of CONTEXT at AT.
 It checks that PAIRS call it.  A value of PAIRS that is not known yet is
-`later'.  K takes the address of OBJECT, the commit, and what VERB says of
+`later'.  K takes where OBJECT is built, the commit, and what VERB says of
 itself there.  Nothing is started: what is wrong with the call is said here."
   (pcase (cdr (assoc object (plist-get context :objects)))
     ('nil (concione-fail (format "%s: not in the catalog" object) 2))
@@ -457,9 +470,9 @@ itself there.  Nothing is started: what is wrong with the call is said here."
            (lambda (rev)
              (concione--describe
               context url rev verb
-              (lambda (interface)
+              (lambda (interface built)
                 (pcase (concione--call-wrong (concat object "/" verb) at interface pairs)
-                  ('nil (funcall k url rev interface))
+                  ('nil (funcall k built rev interface))
                   (why (concione-fail why code))))))))
          (why (concione-fail (format "%s/%s: %s" object verb why) code)))))))
 
@@ -474,7 +487,7 @@ with :at.  The verb is first asked to describe itself."
     (lambda (k)
       (concione--reach
        context object verb at pairs
-       (lambda (url rev interface)
+       (lambda (built rev interface)
          (let ((secret (seq-find #'sinopia-secret-p (seq-map #'cdr pairs)))
                (texts (seq-keep (pcase-lambda (`(,word . ,value))
                                   (and (not (sinopia-secret-p value)) (format "%s=%s" word value)))
@@ -482,7 +495,7 @@ with :at.  The verb is first asked to describe itself."
            ;; The commit is said by the step, not by the words: `at' is of the call.
            (concione--deliver context object (concione--written (intern (concat object "/" verb)) pairs) rev
                               (lambda (&rest more)
-                                (let ((argv (concione--argv url rev verb (append texts more))))
+                                (let ((argv (concione--argv built verb (append texts more))))
                                   (if secret (sinopia-effect-input secret argv) argv)))
                               interface k)))))))
 
@@ -504,7 +517,7 @@ They are to be read back.  AT is a branch, a tag or a commit.  Each is
 \(verb OBJECT/VERB INTERFACE), with what the verb says of itself at the commit
 at which AT is now; one whose description this gateway does not speak to is
 \(verb OBJECT/VERB (wrong WHY)).  Nothing of the object is run for it: what it
-says of itself is built, closed off from the world."
+says of itself was written as it was built, closed off from the world."
   (let ((object (format "%s" object)))
     (pcase (cdr (assoc object (plist-get context :objects)))
       ('nil (concione-fail (format "%s: not in the catalog" object) 2))
@@ -514,7 +527,7 @@ says of itself is built, closed off from the world."
         (lambda (rev)
           (concione--said
            context object url rev
-           (lambda (said)
+           (lambda (_built said)
              (seq-map (pcase-lambda (`(,name . ,interface))
                         (sinopia-effect-out
                          (concione-line (list 'verb (intern (concat object "/" name))

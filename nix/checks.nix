@@ -53,12 +53,12 @@ in
     touch $out
   '';
 
-  # A repository that answers: what it says of itself is built, and its one app does the verb
-  # it is asked first, knowing its commit from what Nix said.
+  # A repository that answers, built: what it says of itself is there, and its bin/verb does
+  # the verb it is asked first, knowing its commit from what Nix said.
   object = pkgs.runCommand "concione-test-object" { } ''
     export HOME=$TMPDIR
-    test "$(cat ${shop.verbs})" = '(:name "version" :interface "1.0" :autonomy read :asks ((env string :doc "where")) :gives string)'
-    test "$(${shop.app.program} version env=staging)" = '"1.0-staging.12"'
+    test "$(cat ${shop}/share/concione/verbs)" = '(:name "version" :interface "1.0" :autonomy read :asks ((env string :doc "where")) :gives string)'
+    test "$(${shop}/bin/verb version env=staging)" = '"1.0-staging.12"'
     touch $out
   '';
 }

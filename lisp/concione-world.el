@@ -31,6 +31,10 @@
   "Where the flake of the object NAME is."
   (concat "git+file:///" name))
 
+(defun concione-world--built (name)
+  "Where the object NAME is built, at its commit."
+  (concat "/nix/store/" name "-object"))
+
 (defun concione-world--answer (answer)
   "What a command answers for a verb that gives ANSWER.
 ANSWER is a value, or (fails CODE STORY): the verb fails, and tells STORY."
@@ -46,20 +50,24 @@ WORDS what it is called with, each WORD=VALUE, and ANSWER what it gives, as
 `concione-world--answer' says.  A call fed with a secret has WORDS as
 \(input TEXT WORDS).  Dry, a verb that reads gives the same, and one that
 writes predicts it."
-  (let ((url (concione-world--url name)))
+  (let ((url (concione-world--url name))
+        (built (concione-world--built name)))
     (cl-list*
      name url
      `(("nix" "flake" "metadata" "--refresh" "--json" ,url)
        . (ok ,(format "{\"locked\":{\"rev\":%S}}" concione-world-rev)))
-     ;; What it says of itself at its commit: every verb, a line each.
-     `(,(concione--said-argv url concione-world-rev)
-       . (ok ,(mapconcat (lambda (verb) (concione-line (append (car verb) '(:interface "1.0"))))
-                         verbs "")))
+     ;; Nix builds it once at its commit, and says where.
+     `(,(concione--built-argv url concione-world-rev) . (ok ,(concat built "\n")))
+     ;; What it says of itself there, every verb a line each: a file, which
+     ;; `concione-world' puts among the files.
+     `((file ,(concione--said-path built))
+       . ,(mapconcat (lambda (verb) (concione-line (append (car verb) '(:interface "1.0"))))
+                     verbs ""))
      (seq-mapcat
       (pcase-lambda (`(,interface . ,calls))
         (let* ((verb (plist-get interface :name))
                (more (if (eq (plist-get interface :autonomy) 'read) "--dry-run" "--predict"))
-               (argv (lambda (words extra) (concione--argv url concione-world-rev verb (append words extra)))))
+               (argv (lambda (words extra) (concione--argv built verb (append words extra)))))
           (seq-mapcat
            (pcase-lambda (`(,words . ,answer))
              (seq-map (lambda (extra)
@@ -92,7 +100,13 @@ Every branch of every object is at `concione-world-rev'; a branch is asked as
           :files `(("/catalog.eld"
                     . ,(prin1-to-string (seq-map (pcase-lambda (`(,name ,url . ,_)) (cons (intern name) url))
                                                  objects)))
-                   ("/compositions.el" . ,(or compositions "")))))
+                   ("/compositions.el" . ,(or compositions ""))
+                   ;; What each object says of itself, where it is built.
+                   ,@(seq-mapcat (pcase-lambda (`(,_ ,_ . ,commands))
+                                   (seq-keep (lambda (command)
+                                               (pcase command (`((file ,path) . ,text) (cons path text))))
+                                             commands))
+                                 objects))))
    3))
 
 (provide 'concione-world)

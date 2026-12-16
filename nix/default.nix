@@ -1,7 +1,7 @@
 # The outputs of the flake, each from the file that makes it.
 #
 #   emacs.nix    ConciOne as a package of Emacs
-#   object.nix   a repository that answers
+#   object.nix   a repository that answers, built: one package
 #   gateway.nix  the gateway made someone's
 #   checks.nix   what `nix flake check' holds
 #   site.nix     the book as a site
@@ -25,8 +25,8 @@ in
   lib = {
     # The Emacs that has the engine, for the pkgs of the caller.
     emacs = emacs.withEngine;
-    # A repository that answers: `lib.object pkgs { inherit self; }' gives its one app and what
-    # it says of itself.
+    # A repository that answers: `lib.object pkgs { inherit self; }' is the package that the
+    # gateway builds once for a commit, and then speaks to: bin/verb, and what it says of itself.
     object = import ./object.nix { inherit sinopia lisp; };
     # The gateway made someone's: `lib.gateway pkgs { catalog; compositions; }' is a package
     # whose bin/concione answers with those objects and those compositions, and nothing else.
