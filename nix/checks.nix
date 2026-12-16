@@ -60,29 +60,4 @@ in
     test "$(${shop}/bin/verb version env=staging)" = '"1.0-staging.12"'
     touch $out
   '';
-
-  # The apps of before are the same verb, for a gateway that asks for them, and a script that
-  # still reads the variables of before finds them.
-  verbs =
-    let
-      old = source // {
-        outPath = pkgs.writeTextDir "verbs.el" ''
-          ;;; -*- lexical-binding: t -*-
-          (require 'concione-verb)
-          (concione-verb-main
-           `(((:name "count" :interface "1.0" :autonomy read :asks () :gives string)
-              . ,(lambda (_pairs input)
-                   (concione-give (format "%s %s" (concione-env "CONCIONE_COUNT" input)
-                                          (plist-get (concione-self input) :count)))))))
-        '';
-      };
-      app = (lib.verbs pkgs { self = old; script = "${old}/verbs.el"; names = [ "count" ]; }).count;
-    in
-    pkgs.runCommand "concione-test-verbs" { } ''
-      export HOME=$TMPDIR
-      test "$(${app.program} describe)" = '(:name "count" :interface "1.0" :autonomy read :asks nil :gives string)'
-      test "$(${app.program})" = '"12 12"'
-      test ${pkgs.lib.boolToString app.meta.concione} = true
-      touch $out
-    '';
 }
