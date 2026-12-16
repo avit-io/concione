@@ -65,7 +65,8 @@ pipeline, che conserva il suo errore standard e non la cartella di chi
 chiama.
 
 Quando un comando fallisce, il gateway lo dice: =CHI: exit CODICE:= e
-l'ultima riga che il comando ha detto. Il resto è nel racconto.
+l'ultima riga che il comando ha detto, con le due di prima lì sopra. Il
+resto è nel racconto.
 
 Qui un oggetto con due verbi: =build=, che scrive, e =count=, che legge
 e dà un numero.
@@ -100,6 +101,7 @@ e il codice dice com'è finita.
 #+RESULTS:
 : ("" "step 1/3
 : no space left on device
+:   step 1/3
 : shop/build: exit 1: no space left on device
 : " 1)
 

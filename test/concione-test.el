@@ -993,6 +993,18 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                                  "(done (\"v1.0\" \"v1.0\"))\n")
                          0)))))
 
+(ert-deftest concione-a-verb-that-fails-says-what-its-command-said ()
+  "The last line of a verb is its own: why is in those before it, two and no more."
+  (pcase-dolist (`(,error . ,said)
+                 '(("long ago\n\nno key\nrun login\nlogin: it exits with 253\n"
+                    . "  no key\n  run login\nshop/login: exit 1: login: it exits with 253\n")
+                   ("no key\n" . "shop/login: exit 1: no key\n")
+                   ("" . "shop/login: exit 1\n")))
+    (should (equal (seq-take (sinopia-effect-denote
+                              (funcall (concione--answer "shop/login" #'ignore) `(err (exit 1 "" ,error))) nil)
+                             3)
+                   (list "" said 1)))))
+
 (ert-deftest concione-a-verb-the-repository-has-not-is-not-asked ()
   ;; What the repository says of itself has version alone: build is not run to find out.
   (let ((world (concione-test--object nil "version" '(:autonomy read))))

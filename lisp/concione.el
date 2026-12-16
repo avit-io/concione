@@ -145,20 +145,20 @@ where the reading stopped."
 ;;;; Objects
 
 (defun concione--answer (who k &optional direct)
-  "A continuation for the result of a command of WHO: on ok, K of what it printed.
-A command that fails has told why in its story, which may be in a file: the
-call says it, as WHO: exit CODE: the last line the command said on its error,
-and ends, with 2 if the command says the message is wrong and the message is
-the caller's own (DIRECT), else with 1."
+  "A continuation for the result of a command of WHO: K of what it printed.
+One that fails has told why in its story, which may be in a file.  The call
+says it, as WHO: exit CODE: the last line of its error, with the two before
+above it: the last line of a verb is its own, and why is in what its command
+said.  It ends with 2 if the command says the message is wrong and the
+message is the caller's own (DIRECT), else with 1."
   (lambda (result)
     (pcase-exhaustive result
       (`(ok ,text) (funcall k text))
       (`(err (exit ,code ,_ ,error))
        (list (sinopia-effect-say
-              (format "%s: exit %s%s\n" who code
-                      (pcase (concione--last-line error)
-                        ('nil "")
-                        (line (concat ": " line)))))
+              (pcase-let ((`(,last . ,before) (take 3 (reverse (split-string error "\n" t "[ \t]+")))))
+                (format "%s%s: exit %s%s\n" (mapconcat (lambda (line) (format "  %s\n" line)) (reverse before) "")
+                        who code (if last (concat ": " last) ""))))
              (sinopia-effect-exit (if (and direct (eql code 2)) 2 1))))
       (`(err ,reason) (concione-fail (format "nix: %s" (concione-why reason)))))))
 
