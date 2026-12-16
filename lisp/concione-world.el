@@ -51,27 +51,24 @@ writes predicts it."
      name url
      `(("nix" "flake" "metadata" "--refresh" "--json" ,url)
        . (ok ,(format "{\"locked\":{\"rev\":%S}}" concione-world-rev)))
-     ;; Its verbs, the names of the apps that `lib.verbs' made.
-     `(("nix" "eval" "--json" "--impure" ,(concat url "?rev=" concione-world-rev "#apps")
-        "--apply" ,concione--verbs-of-system)
-       . (ok ,(json-encode (vconcat (seq-map (lambda (verb) (plist-get (car verb) :name)) verbs)))))
+     ;; What it says of itself at its commit: every verb, a line each.
+     `(,(concione--said-argv url concione-world-rev)
+       . (ok ,(mapconcat (lambda (verb) (concione-line (append (car verb) '(:interface "1.0"))))
+                         verbs "")))
      (seq-mapcat
       (pcase-lambda (`(,interface . ,calls))
         (let* ((verb (plist-get interface :name))
-               (app (concat url "?rev=" concione-world-rev "#" verb))
                (more (if (eq (plist-get interface :autonomy) 'read) "--dry-run" "--predict"))
-               (argv (lambda (words extra) `("nix" "run" ,app "--" ,@words ,@extra))))
-          (cons `(("nix" "run" ,app "--" "describe")
-                  . (ok ,(concione-line (append interface '(:interface "1.0")))))
-                (seq-mapcat
-                 (pcase-lambda (`(,words . ,answer))
-                   (seq-map (lambda (extra)
-                              (cons (pcase words
-                                      (`(input ,text ,words) `(input ,text ,(funcall argv words extra)))
-                                      (_ (funcall argv words extra)))
-                                    (concione-world--answer answer)))
-                            (list nil (list more))))
-                 calls))))
+               (argv (lambda (words extra) (concione--argv url concione-world-rev verb (append words extra)))))
+          (seq-mapcat
+           (pcase-lambda (`(,words . ,answer))
+             (seq-map (lambda (extra)
+                        (cons (pcase words
+                                (`(input ,text ,words) `(input ,text ,(funcall argv words extra)))
+                                (_ (funcall argv words extra)))
+                              (concione-world--answer answer)))
+                      (list nil (list more))))
+           calls)))
       verbs))))
 
 (cl-defun concione-world (text &key objects compositions options person)

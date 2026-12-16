@@ -3,8 +3,9 @@
 ;; Package-Requires: ((emacs "30.1") (sinopia "0.1.0"))
 
 ;;; Commentary:
-;; A verb is one app of the flake of a repository, and it is run there.  Its interface is a
-;; value, and it is born 1.0: what it asks and what it gives, each word with its type.
+;; A repository that answers is one app of its flake, `verb', and a verb is what it is asked
+;; first: `nix run FLAKE#verb -- deploy env=staging'.  It is run there.  The interface of a
+;; verb is a value, and it is born 1.0: what it asks and what it gives, each word with its type.
 ;;
 ;;   (:name "deploy" :interface "1.0" :autonomy write :doc "Bring the image to the cluster."
 ;;    :asks ((env environment :doc "where") (rev commit :doc "which commit")
@@ -43,6 +44,7 @@
 (require 'sinopia-codec)
 (require 'sinopia-effect)
 (require 'concione-type)
+(require 'concione-self)
 
 (defun concione-get (key alist)
   "The value of the string KEY in ALIST, or nil if it is missing or empty."
@@ -167,7 +169,7 @@ INPUT is the second argument of the function of a verb."
   '((concione-verb-main 1 . 2) (concione-give 1 . 1) (concione-fail 1 . 2) (concione-say 1 . 1)
     (concione-ask 2 . 3) (concione-run 2 . 3) (concione-live 2 . 3) (concione-read 2 . 3)
     (concione-write 2 . 2) (concione-input 2 . 2) (concione-told 2 . 2) (concione-name 1 . 1)
-    (concione-env 2 . 2) (concione-get 2 . 2)
+    (concione-env 2 . 2) (concione-get 2 . 2) (concione-self 1 . 1)
     (concione-why 1 . 1) (concione-verb-try 3 . 6) (concione-verb-files 3 . 6)
     (concione-verb-load 1 . 1))
   "The functions a script of verbs may call, with their arity: interface 1.0.
@@ -364,19 +366,35 @@ gives the plan.  A verb of `read' is held to reading."
                     (predict (sinopia-effect-predict plan))
                     (t plan)))))))))))
 
+(defun concione-verb-answer (verbs types input)
+  "The plan of a repository whose verbs are VERBS, for INPUT.
+The first argument of INPUT names the verb, and the rest is its call: see
+`concione-verb-plan'.  With `describe' alone, the repository says every verb
+it has, a line each, as each says of itself: what it is at this commit.  A
+name that is of no verb here is a wrong call."
+  (pcase (sinopia-script-input-argv input)
+    ('("describe")
+     (seq-map (lambda (verb)
+                (sinopia-effect-out (concione-line (concione-verb-describe (car verb) types))))
+              verbs))
+    (`(,name . ,call)
+     (pcase (seq-find (lambda (verb) (equal (plist-get (car verb) :name) name)) verbs)
+       (`(,verb . ,function)
+        (concione-verb-plan verb function
+                            (sinopia-script-input :argv call
+                                                  :cwd (sinopia-script-input-cwd input)
+                                                  :env (sinopia-script-input-env input))
+                            types))
+       (_ (concione-fail (format "%s: no verb of that name here; there are: %s" name
+                                 (mapconcat (lambda (verb) (plist-get (car verb) :name)) verbs " "))
+                         2))))
+    (_ (concione-fail "no verb is named: the first argument is a verb, or describe" 2))))
+
 (defun concione-verb-main (verbs &optional types)
-  "The last line of a script of VERBS: it does the one that CONCIONE_VERB names.
+  "The last line of a script of VERBS: it does the one its first argument names.
 VERBS is an alist from the interface of each verb to its function, and TYPES
-the declarations of the types of their words: see `concione-verb-plan'.
-CONCIONE_VERB is set by the app of the flake, not by who calls it."
-  (sinopia-script-main
-   (lambda (input)
-     (pcase (seq-find (lambda (verb)
-                        (equal (plist-get (car verb) :name)
-                               (concione-get "CONCIONE_VERB" (sinopia-script-input-env input))))
-                      verbs)
-       (`(,verb . ,function) (concione-verb-plan verb function input types))
-       (_ (concione-fail "CONCIONE_VERB: names no verb that is here" 2))))))
+the declarations of the types of their words: see `concione-verb-answer'."
+  (sinopia-script-main (lambda (input) (concione-verb-answer verbs types input))))
 
 
 (defun concione-verb-try (verb function argv &optional world env types)

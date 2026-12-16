@@ -39,6 +39,63 @@ The standard input holds TOKEN, and git says the commit abc."
                      :files `((,sinopia-effect-stdin . "TOKEN"))))
               3)))
 
+(defun concione-test--repository (env &rest argv)
+  "What the repository of the two verbs gives with ARGV and ENV: (OUT ERR CODE).
+As the app of its flake would: the verb is its first argument."
+  (seq-take (sinopia-effect-denote
+             (concione-verb-answer concione-test--verbs nil (sinopia-script-input :argv argv :env env))
+             (list :commands '((("git" "rev-parse" "HEAD") . (ok "abc\n")))
+                   :files `((,sinopia-effect-stdin . "TOKEN"))))
+            3))
+
+(ert-deftest concione-a-repository-is-one-app-and-a-verb-is-what-it-is-asked-first ()
+  (should (equal (concione-test--repository nil "version" "env=staging") '("\"1.0-staging.abc\"\n" "" 0)))
+  ;; The options of a call are of the verb, wherever they are.
+  (should (equal (nth 2 (concione-test--repository nil "version" "env=staging" "--dry-run")) 0))
+  ;; What one verb says of itself, and what the repository says: every verb, a line each.
+  (should (equal (concione-test--repository nil "version" "describe")
+                 (concione-test--verb "version" "describe")))
+  (should (equal (seq-map (lambda (line) (plist-get (car (read-from-string line)) :name))
+                          (split-string (car (concione-test--repository nil "describe")) "\n" t))
+                 '("version" "push")))
+  ;; What it says is read back by the gateway as it is.
+  (should (equal (seq-map #'car (concione--interfaces (car (concione-test--repository nil "describe"))))
+                 '("push" "version")))
+  (should (equal (concione-test--repository nil "moon" "env=staging")
+                 '("" "moon: no verb of that name here; there are: version push\n" 2)))
+  (should (equal (concione-test--repository nil)
+                 '("" "no verb is named: the first argument is a verb, or describe\n" 2))))
+
+(ert-deftest concione-nix-says-one-value-and-lisp-reads-it-in-one-place ()
+  (let ((said (lambda (name text) (sinopia-script-input :env (list (cons name text))))))
+    (should (equal (concione-self (funcall said "CONCIONE_SELF"
+                                           "{\"root\":\"/nix/store/x-source\",\"rev\":\"abc\",\"count\":12}"))
+                   '(:root "/nix/store/x-source" :rev "abc" :count 12)))
+    ;; A tree with uncommitted changes has no commit.
+    (should (equal (concione-self (funcall said "CONCIONE_SELF" "{\"root\":\"/src\",\"rev\":null,\"count\":null}"))
+                   '(:root "/src" :rev nil :count nil)))
+    ;; Called by hand, with nothing said, or with what is not a value.
+    (should (equal (concione-self (sinopia-script-input)) '(:root nil :rev nil :count nil)))
+    (should (equal (concione-self (funcall said "CONCIONE_SELF" "not json")) '(:root nil :rev nil :count nil)))
+    (should (equal (concione-self-has (funcall said "CONCIONE_HAS"
+                                               "{\"catalog\":\"/k.eld\",\"compositions\":\"/c.el\"}"))
+                   '(:catalog "/k.eld" :compositions "/c.el")))
+    (should (equal (concione-self-has (funcall said "CONCIONE_HAS" "{\"catalog\":\"/k.eld\",\"compositions\":null}"))
+                   '(:catalog "/k.eld")))
+    (should (equal (concione-self-has (sinopia-script-input)) nil))))
+
+(ert-deftest concione-a-gateway-is-made-of-what-nix-says-it-has ()
+  ;; bin/concione.el: the catalog and the compositions are those of CONCIONE_HAS, and no others.
+  (should (equal (seq-take
+                  (sinopia-effect-denote
+                   (let ((input (sinopia-script-input
+                                 :argv '("(catalog)")
+                                 :env '(("CONCIONE_HAS" . "{\"catalog\":\"/k.eld\",\"compositions\":null}")))))
+                     (concione-receive (concione-self-has input) input))
+                   (list :files '(("/k.eld" . "((shop . \"git+ssh://git.example/shop\"))"))))
+                  3)
+                 '("(object shop \"git+ssh://git.example/shop\")\n" "" 0))))
+
 (ert-deftest concione-a-verb-answers-and-describes-itself ()
   (should (equal (concione-test--verb "version" "env=staging") '("\"1.0-staging.abc\"\n" "" 0)))
   (should (equal (plist-get (car (read-from-string (car (concione-test--verb "version" "describe"))))
@@ -231,21 +288,38 @@ It prints the pairs it is given."
   (if (and at (string-match-p "\\`[0-9a-f]\\{40\\}\\'" at)) at (secure-hash 'sha1 (or at "main"))))
 
 (defun concione-test--object (at verb interface &rest calls)
-  "The commands of the fake world for VERB of shop at AT: its commit, its description, and CALLS.
+  "The commands of the fake world for VERB of shop at AT: its commit, what it says, and CALLS.
 INTERFACE is what it says of itself, besides its name and, unless it says another, interface 1.0; and
-each of CALLS is (WORDS . ANSWER)."
+each of CALLS is (WORDS . ANSWER).  What a repository says of itself is every verb it has, a line each:
+the worlds of more verbs are put together by `concione-test--world'."
   (let* ((rev (concione-test--rev-of at))
-         (app (concat "git+ssh://git.example/shop?rev=" rev "#" verb)))
+         (url "git+ssh://git.example/shop"))
     (append
      (unless (equal rev at)
        `((("nix" "flake" "metadata" "--refresh" "--json"
            ,(concat "git+ssh://git.example/shop?ref=" (or at "main")))
           . (ok ,(format "{\"locked\":{\"rev\":%S}}" rev)))))
-     `((("nix" "run" ,app "--" "describe")
+     `((,(concione--said-argv url rev)
         . (ok ,(format "%S\n" (append (list :name verb) interface '(:interface "1.0"))))))
      (seq-map (pcase-lambda (`(,words . ,answer))
-                (cons `("nix" "run" ,app "--" ,@words) answer))
+                (cons (concione--argv url rev verb words) answer))
               calls))))
+
+(defun concione-test--world (commands)
+  "COMMANDS, with what a repository says of itself at a commit said once.
+The verbs of one repository at one commit are one answer, every line of theirs."
+  (let ((said (lambda (command) (equal (seq-take (car-safe command) 3) '("nix" "eval" "--raw")))))
+    (seq-reduce
+     (lambda (world command)
+       (let ((before (and (funcall said command) (eq (car-safe (cdr command)) 'ok) (assoc (car command) world))))
+         (if (and before (eq (car-safe (cdr before)) 'ok))
+             (seq-map (lambda (one)
+                        (if (eq one before)
+                            (cons (car one) (list 'ok (concat (cadr (cdr one)) (cadr (cdr command)))))
+                          one))
+                      world)
+           (append world (list command)))))
+     commands nil)))
 
 (defun concione-test--step (message answer)
   "The line that says the step of MESSAGE, with ANSWER.
@@ -287,7 +361,7 @@ ARGV are the options of the call, ENV its environment, FILES more files."
   (seq-take (sinopia-effect-denote
              (concione-receive '(:catalog "/catalog.eld" :compositions "/compositions.el")
                                (sinopia-script-input :argv (append argv (and text (list text))) :env env))
-             (list :commands commands
+             (list :commands (concione-test--world commands)
                    :files (append files
                                   `(("/catalog.eld" . "((shop . \"git+ssh://git.example/shop\"))")
                                     ("/compositions.el" . ,concione-test--compositions)))))
@@ -719,7 +793,8 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                          "(done \"1.0\")\n"))))
 
 (ert-deftest concione-an-access-is-a-secret-and-goes-by-the-input ()
-  (let* ((app (lambda (verb) (concat "git+ssh://git.example/shop?rev=" (concione-test--rev-of nil) "#" verb)))
+  (let* ((asked (lambda (words) (concione--argv "git+ssh://git.example/shop" (concione-test--rev-of nil)
+                                                 "publish" words)))
          (to "registry.example/shop:1")
          (words (list "image=shop:1" (concat "to=" to)))
          (world
@@ -728,9 +803,9 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                                   '(("to=registry.example/shop") . (ok "\"PASS\"\n"))
                                   '(("to=registry.example/shop" "--dry-run") . (ok "\"PASS\"\n")))
            (concione-test--object nil "publish" '(:autonomy write))
-           `(((input "PASS" ("nix" "run" ,(funcall app "publish") "--" ,@words))
+           `(((input "PASS" ,(funcall asked words))
               . (ok ,(concat (prin1-to-string to) "\n")))
-             ((input "PASS" ("nix" "run" ,(funcall app "publish") "--" ,@words "--predict"))
+             ((input "PASS" ,(funcall asked (append words '("--predict"))))
               . (ok ,(concat (prin1-to-string to) "\n"))))))
          (login '(shop/login (to . "registry.example/shop")))
          (publish (lambda (secret) `(shop/publish (image . "shop:1") (to . ,to) (access . ,secret))))
@@ -819,11 +894,12 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                                   :commands
                                   `((("nix" "flake" "metadata" "--refresh" "--json" "git+ssh://h/shop?dir=svc&ref=main")
                                      . (ok ,(format "{\"locked\":{\"rev\":%S}}" concione-test--rev)))
-                                    (("nix" "run" ,(concat "git+ssh://h/shop?dir=svc&rev=" concione-test--rev "#version")
-                                      "--" "describe")
+                                    (("nix" "eval" "--raw"
+                                      ,(concat "git+ssh://h/shop?dir=svc&rev=" concione-test--rev "#verbs")
+                                      "--apply" "builtins.readFile")
                                      . (ok "(:name \"version\" :interface \"1.0\" :autonomy read)\n"))
-                                    (("nix" "run" ,(concat "git+ssh://h/shop?dir=svc&rev=" concione-test--rev "#version")
-                                      "--")
+                                    (("nix" "run" ,(concat "git+ssh://h/shop?dir=svc&rev=" concione-test--rev "#verb")
+                                      "--" "version")
                                      . (ok "\"2.0\"\n")))))
                            3))
                  (list (format "%S\n" `(step (sub/version) (at ,concione-test--rev) (answered "2.0"))) 0))))
@@ -846,35 +922,54 @@ is told from a flake that cannot be reached, by the same tool with the same acce
        ;; What a command tells is not what it is: the world knows it by its words.
        (setq told (pcase told (`(told ,_ ,command) command) (_ told)))
        (push told asked)
-       (or (cdr (assoc told commands)) (sinopia-err (list 'no-answer told))))
+       (or (cdr (assoc told (concione-test--world commands))) (sinopia-err (list 'no-answer told))))
      (lambda (state) (cons (sinopia-err 'no-person) state))
      #'ignore)
     (reverse asked)))
 
 (ert-deftest concione-a-verb-is-described-and-called-at-one-commit ()
-  ;; The branch is made a commit once, and describe and the call are both at it: what is
-  ;; pushed after the commit was asked does not change what runs.
-  (let ((app (concat "git+ssh://git.example/shop?rev=" (concione-test--rev-of "preview") "#version")))
+  ;; The branch is made a commit once, and what the repository says of itself and the call are
+  ;; both at it: what is pushed after the commit was asked does not change what runs.  The
+  ;; repository is one app, and the verb is what it is asked first.
+  (let ((at (concat "git+ssh://git.example/shop?rev=" (concione-test--rev-of "preview"))))
     (should (equal (concione-test--asked
                     "(shop/version :at \"preview\" :env \"preview\")"
                     (concione-test--object "preview" "version" '(:autonomy read)
                                            '(("env=preview") . (ok "\"1.0\"\n"))))
                    `(("nix" "flake" "metadata" "--refresh" "--json" "git+ssh://git.example/shop?ref=preview")
-                     ("nix" "run" ,app "--" "describe")
-                     ("nix" "run" ,app "--" "env=preview"))))))
+                     ("nix" "eval" "--raw" ,(concat at "#verbs") "--apply" "builtins.readFile")
+                     ("nix" "run" ,(concat at "#verb") "--" "version" "env=preview"))))))
 
 (ert-deftest concione-what-a-commit-says-of-itself-is-asked-once ()
-  ;; The same verb twice, of a composition called twice: one describe, two calls.
+  ;; The same verb twice, of a composition called twice: said once, called twice.
   (let* ((world (concione-test--object nil "version" '(:autonomy read) '(("env=staging") . (ok "\"1.0\"\n"))))
-         (app (concat "git+ssh://git.example/shop?rev=" (concione-test--rev-of nil) "#version"))
+         (url "git+ssh://git.example/shop")
+         (rev (concione-test--rev-of nil))
          (asked (concione-test--asked "(twice :service \"shop\")" world)))
-    (should (= (seq-count (lambda (command) (equal command `("nix" "run" ,app "--" "describe"))) asked) 1))
-    (should (= (seq-count (lambda (command) (equal command `("nix" "run" ,app "--" "env=staging"))) asked) 2))
+    (should (= (seq-count (lambda (command) (equal command (concione--said-argv url rev))) asked) 1))
+    (should (= (seq-count (lambda (command) (equal command (concione--argv url rev "version" '("env=staging"))))
+                          asked)
+               2))
     (should (equal (concione-test--out-code (concione-test--receive "(twice :service \"shop\")" world))
                    (list (concat (concione-test--step '(shop/version (env . "staging")) '(answered "1.0"))
                                  (concione-test--step '(shop/version (env . "staging")) '(answered "1.0"))
                                  "(done (\"v1.0\" \"v1.0\"))\n")
                          0)))))
+
+(ert-deftest concione-a-verb-the-repository-has-not-is-not-asked ()
+  ;; What the repository says of itself has version alone: build is not run to find out.
+  (let ((world (concione-test--object nil "version" '(:autonomy read))))
+    (should (equal (concione-test--last (concione-test--receive "(shop/build :at \"main\")" world))
+                   '("" "shop/build: is not a verb that the repository has at that commit\n" 1)))
+    (should-not (seq-find (lambda (command) (equal (seq-take command 2) '("nix" "run")))
+                          (concione-test--asked "(shop/build :at \"main\")" world))))
+  ;; And what is not a line of interfaces is not taken for one.
+  (let ((world `((("nix" "flake" "metadata" "--refresh" "--json" "git+ssh://git.example/shop?ref=main")
+                  . (ok ,(format "{\"locked\":{\"rev\":%S}}" (concione-test--rev-of nil))))
+                 (,(concione--said-argv "git+ssh://git.example/shop" (concione-test--rev-of nil))
+                  . (ok "hello\n")))))
+    (should (equal (concione-test--last (concione-test--receive "(verbs shop :at \"main\")" world))
+                   '("" "shop: does not say its verbs\n" 1)))))
 
 (ert-deftest concione-a-verb-of-another-interface-is-not-asked ()
   (let ((world (lambda (interface)
@@ -910,15 +1005,10 @@ is told from a flake that cannot be reached, by the same tool with the same acce
 
 ;;;; The verbs of an object
 
-(ert-deftest concione-the-verbs-of-an-object-are-the-apps-that-are-verbs ()
-  "Nix is asked the apps with meta.concione, of the system it runs on: it says
-the names, and only those are described."
-  (let* ((rev (concione-test--rev-of nil))
-         (show `(("nix" "eval" "--json" "--impure" ,(concat "git+ssh://git.example/shop?rev=" rev "#apps")
-                  "--apply" ,concione--verbs-of-system)
-                 . (ok "[\"version\",\"build\",\"old\"]")))
-         (world (append (list show)
-                        (concione-test--object nil "version" '(:autonomy read :asks ((env string))))
+(ert-deftest concione-the-verbs-of-an-object-are-what-it-says-of-itself ()
+  "Nix is asked what the repository says of itself at the commit, once: every
+verb is in it, and nothing of the repository is run."
+  (let* ((world (append (concione-test--object nil "version" '(:autonomy read :asks ((env string))))
                         (concione-test--object nil "build" '(:autonomy write))
                         (concione-test--object nil "old" '(:interface "0.9" :autonomy read))))
          (asked (concione-test--asked "(verbs shop :at \"main\")" world)))
@@ -928,9 +1018,10 @@ the names, and only those are described."
                           "(verb shop/old (wrong \"speaks interface \\\"0.9\\\", and this gateway 1\"))\n"
                           "(verb shop/version (:name \"version\" :autonomy read :asks ((env string)) :interface \"1.0\"))\n")
                          "" 0)))
-    ;; An app that is not a verb is never run, not even to describe itself.
-    (should-not (seq-find (lambda (command) (member (concat "git+ssh://git.example/shop?rev=" rev "#wipe") command))
-                          asked))
+    ;; To know its verbs nothing is run: the commit, and what it says, once.
+    (should (equal asked
+                   (list '("nix" "flake" "metadata" "--refresh" "--json" "git+ssh://git.example/shop?ref=main")
+                         (concione--said-argv "git+ssh://git.example/shop" (concione-test--rev-of nil)))))
     (should (equal (nth 2 (concione-test--receive "(verbs moon :at \"main\")" world)) 2))))
 
 (ert-deftest concione-help-says-how-and-what-it-says-is-right ()

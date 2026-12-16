@@ -13,7 +13,7 @@ gli dà due file, e ne fa un comando suo:
 | una libreria     | ciò che le composizioni richiedono, sul =loadPath= |
 
 #+begin_src nix :eval no
-concione.lib.concione pkgs {
+concione.lib.gateway pkgs {
   catalog = ./catalog.eld;           # ((shop . "git+ssh://git.example/shop"))
   compositions = ./compositions.el;
   loadPath = [ ./lisp ];
@@ -25,8 +25,9 @@ quelle composizioni, e con nient'altro.
 
 * I verbi di un repository
 
-Un repository offre i suoi verbi come app del suo flake. Lo script è uno
-solo, e finisce con =concione-verb-main=; ogni app ne fa un verbo.
+Un repository che risponde è un'app sola del suo flake, =verb=. Lo script
+è uno solo, e finisce con =concione-verb-main=; il verbo è ciò che all'app
+si chiede per primo.
 
 #+begin_src emacs-lisp :eval no
 ;;; verbs.el --- The verbs of shop  -*- lexical-binding: t; -*-
@@ -38,26 +39,42 @@ solo, e finisce con =concione-verb-main=; ogni app ne fa un verbo.
      :asks ((env string :doc "l'ambiente"))
      :gives string)
     . ,(lambda (pairs input)
-         (let ((count (or (concione-env "CONCIONE_COUNT" input) "0")))
+         (let ((count (or (plist-get (concione-self input) :count) 0)))
            (concione-give (format "1.0.%s-%s" count (alist-get 'env pairs))))))))
 #+end_src
 
 #+begin_src nix :eval no
-apps.x86_64-linux = concione.lib.verbs pkgs {
-  inherit self;
-  script = ./verbs.el;
-  names = [ "version" ];
-};
+let object = concione.lib.object pkgs { inherit self; }; in {   # lo script è ./verbs.el
+  apps.x86_64-linux.verb = object.app;          # il repository, che risponde
+  packages.x86_64-linux.verbs = object.verbs;   # ciò che dice di sé a questo commit
+}
 #+end_src
 
-Un'app fatta così porta =meta.concione = true=: è da lì che il gateway sa
-che è un verbo, quando gli si chiede =(verbs shop :at "main")=. Lo chiede solo per il
-sistema su cui gira, e le altre app del flake non le tocca: chiederle
-vorrebbe dire lanciarle.
+Il flake non nomina nessun verbo: i loro nomi stanno nello script, e
+basta. Ciò che il repository dice di sé, ogni verbo una riga, dipende dal
+commit e da nient'altro: per questo =verbs= è una derivazione. Nix la
+costruisce una volta per commit, chiusa al mondo, ed è quella che il
+gateway legge quando gli si chiede =(verbs shop :at "main")= o prima di
+chiamare un verbo. Per sapere che cosa un repository offre non si lancia
+niente di suo.
 
-L'app sa di sé il commit (=CONCIONE_REV=), quanti ne sono venuti prima
-(=CONCIONE_COUNT=) e dove sta il sorgente (=CONCIONE_ROOT=): risponde per
-quel repository, a quel commit, da dovunque la si lanci.
+* Che cosa Nix dice a Lisp
+
+Nix non sa niente di ConciOne. Dice dove sta un repository a un commit,
+con che cosa girano i suoi verbi, e quanto chiuso al mondo è ciò che si
+costruisce; che cosa vogliono dire sta in Lisp. Da Nix a Lisp passa un
+valore solo, in JSON, in una variabile che mette l'app e non chi la
+chiama, e lo legge un file solo, =lisp/concione-self.el=.
+
+| chi           | la variabile     | che cosa dice                                  |
+|---------------+------------------+------------------------------------------------|
+| un repository | =CONCIONE_SELF=  | dove sta il suo sorgente, e a che commit       |
+| un gateway    | =CONCIONE_HAS=   | dove stanno il catalogo e le composizioni      |
+
+Un verbo lo chiede con =(concione-self input)=, che dà =(:root DOVE :rev
+COMMIT :count QUANTI)=: risponde per quel repository, a quel commit, da
+dovunque lo si lanci. Un albero con modifiche non ancora in un commit non
+ha commit: =:rev= e =:count= sono =nil=.
 
 * Provare le proprie composizioni
 

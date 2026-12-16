@@ -22,11 +22,11 @@ di un testo può stare un altro messaggio, e ci va la sua risposta
 
 * Offrire un verbo
 
-1. Uno script, =.concione/verbs.el=, che finisce con =concione-verb-main=:
+1. Uno script, =verbs.el=, che finisce con =concione-verb-main=:
    per ogni verbo la sua interfaccia e una funzione dalle parole al piano
    (capitolo 2).
-2. Nel flake, =apps = concione.lib.verbs pkgs { inherit self; script =
-   ./.concione/verbs.el; names = [ ... ]; }= (capitolo 9).
+2. Nel flake, =concione.lib.object pkgs { inherit self; }=: dà l'app =verb=
+   e la derivazione =verbs=, e non nomina nessun verbo (capitolo 9).
 3. Ogni parola ha un tipo e un testo: =(env string :doc "l'ambiente")=.
 4. Il valore si dà con =concione-give=, uno solo; il racconto con
    =concione-say= o lo stderr dei comandi (capitolo 4). Il resto è il

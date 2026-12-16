@@ -30,12 +30,13 @@ volta, con esempi che si rieseguono (`libro/`, `make libro`).
 | che cosa                | dove                                                            |
 |-------------------------|-----------------------------------------------------------------|
 | il motore               | questo repository: `lisp/concione.el`                           |
+| ciò che Nix dice a Lisp | `nix/`, un file per cosa; lo legge solo `lisp/concione-self.el` |
 | la lingua               | `lisp/concione-lang.el`: una, dei messaggi e delle composizioni |
 | il protocollo dei verbi | `lisp/concione-verb.el`: `describe`, `--dry-run`, `--predict`   |
 | i blocchi Org           | `lisp/ob-concione.el`                                           |
 | gli oggetti             | un catalogo, `((shop . "git+ssh://…/shop"))`, di chi lo usa     |
 | le composizioni         | un file di `defun`, di chi lo usa                               |
-| i verbi                 | in ogni repository, con `lib.verbs`                             |
+| i verbi                 | in ogni repository, con `lib.object`                            |
 
 ## Che cosa esce
 
@@ -53,7 +54,7 @@ per ultimo `(done VALORE)`. Chi fallisce non dà niente: lo dicono il codice e i
 ## Farlo proprio
 
 ```nix
-concione.lib.concione pkgs {
+concione.lib.gateway pkgs {
   catalog = ./catalog.eld;
   compositions = ./compositions.el;
   loadPath = [ ./lisp ];          # ciò che le composizioni richiedono
@@ -61,12 +62,32 @@ concione.lib.concione pkgs {
 ```
 
 dà un pacchetto con `bin/concione`, che risponde con quegli oggetti e quelle composizioni e
-con nient'altro. Un repository espone i suoi verbi con `lib.verbs`.
+con nient'altro. Un repository risponde con `lib.object`.
+
+## Nix e Lisp
+
+Nix non sa niente di ConciOne. Dice tre cose: **dove** sta un repository a un commit, **con
+che cosa** girano i suoi verbi, e **quanto chiuso** al mondo è ciò che si costruisce. Che
+cosa vogliono dire sta in Lisp. Da Nix a Lisp passa un valore solo, e lo legge un file solo:
+
+| chi            | che cosa gli dice Nix                               | come             |
+|----------------|-----------------------------------------------------|------------------|
+| un repository  | dove sta il suo sorgente, e a che commit            | `CONCIONE_SELF`  |
+| un gateway     | dove stanno il suo catalogo e le sue composizioni   | `CONCIONE_HAS`   |
+
+E ognuna delle tre operazioni di Nix fa una cosa sola:
+
+| che cosa                                | Nix            |
+|-----------------------------------------|----------------|
+| a che commit è un ramo                  | `nix flake metadata` |
+| ciò che un repository dice di sé        | `nix eval … #verbs`: una derivazione, costruita una volta per commit, chiusa al mondo |
+| un verbo, che legge o scrive il mondo   | `nix run … #verb -- VERBO PAROLA=VALORE` |
 
 ## Un verbo
 
-Un verbo è un'app del flake del suo repository. Dice di sé un'interfaccia, `1.x`, e la sua
-autonomia, `read` o `write`; riceve le parole come `PAROLA=VALORE` e dà un valore.
+Un repository che risponde è un'app sola del suo flake, `verb`, e un verbo è ciò che le si
+chiede per primo. Un verbo dice di sé un'interfaccia, `1.x`, e la sua autonomia, `read` o
+`write`; riceve le parole come `PAROLA=VALORE` e dà un valore.
 
 ```elisp
 ;;; verbs.el --- I verbi di shop  -*- lexical-binding: t; -*-
@@ -76,20 +97,20 @@ autonomia, `read` o `write`; riceve le parole come `PAROLA=VALORE` e dà un valo
  `(((:name "version" :interface "1.0" :autonomy read
      :doc "La versione per un ambiente." :asks ((env string :doc "l'ambiente")) :gives string)
     . ,(lambda (pairs input)
-         (let ((count (or (concione-env "CONCIONE_COUNT" input) "0")))
+         (let ((count (or (plist-get (concione-self input) :count) 0)))
            (concione-give (format "1.0.%s-%s" count (alist-get 'env pairs)))))))
 ```
 
 ```nix
-apps.x86_64-linux = concione.lib.verbs pkgs {
-  inherit self;
-  script = ./verbs.el;
-  names = [ "version" ];
-};
+let object = concione.lib.object pkgs { inherit self; }; in {   # lo script è ./verbs.el
+  apps.x86_64-linux.verb = object.app;            # il repository, che risponde
+  packages.x86_64-linux.verbs = object.verbs;     # ciò che dice di sé a questo commit
+}
 ```
 
-Il gateway chiede ogni verbo a un solo commit: un ramo o un tag diventa prima
-un commit, e `describe` e la chiamata girano lì. A secco, anche un verbo che legge è chiamato
+I nomi dei verbi stanno nel Lisp e basta: il flake non ne nomina nessuno. Il gateway chiede
+ogni verbo a un solo commit: un ramo o un tag diventa prima un commit, e lì si legge ciò che
+il repository dice di sé e gira la chiamata. A secco, anche un verbo che legge è chiamato
 con `--dry-run`: legge come sempre, e se non è ciò che dice, dice che cosa cambierebbe invece
 di cambiarlo.
 

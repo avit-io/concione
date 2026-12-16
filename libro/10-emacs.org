@@ -6,7 +6,7 @@
 Con =ob-concione= un blocco Org di tipo =concione= ha per corpo i suoi
 messaggi, scritti come sulla riga di comando. =C-c C-c= li manda al
 =concione= che trova sul path, quello che un flake ha fatto suo con
-=lib.concione=, e scrive sotto ciò che dà.
+=lib.gateway=, e scrive sotto ciò che dà.
 
 #+begin_src concione :eval no
 (shop/version :at "main" :env "staging")
