@@ -15,8 +15,10 @@ Ciò che passa fra il gateway e un verbo, come processi:
 
 | che cosa            | come                                                              |
 |---------------------+-------------------------------------------------------------------|
-| un verbo            | un'app del flake con =meta.concione = true= (=lib.verbs= la fa)    |
-| ciò che dice di sé  | =describe=: la sua interfaccia, una riga di Lisp (capitolo 2)      |
+| un repository       | un pacchetto solo del suo flake, =object= (=lib.object= lo fa)     |
+| un verbo            | ciò che al suo =bin/verb= si chiede per primo: =VERBO PAROLA=VALORE= |
+| ciò che dice di sé  | =share/concione/verbs=: ogni verbo una riga di Lisp, la sua        |
+|                     | interfaccia (capitolo 2); è ciò che =bin/verb describe= dà         |
 | le parole           | =PAROLA=VALORE=, ciascuna col suo tipo e un =:doc= (capitolo 3)   |
 | un segreto          | sull'ingresso standard, mai fra gli argomenti (capitolo 8)        |
 | ciò che dà          | un valore, una riga di Lisp sull'uscita standard (capitolo 4)     |
@@ -24,7 +26,7 @@ Ciò che passa fra il gateway e un verbo, come processi:
 | il codice           | 0 fatto, 1 fallito, 2 chiamata sbagliata, 3 a secco cieco         |
 | il secco            | =--dry-run= se legge, =--predict= se scrive (capitolo 5)          |
 | il permesso         | senza =--yes= nessun verbo che scrive è chiamato (capitolo 5)     |
-| il commit           | =CONCIONE_REV=, =CONCIONE_COUNT=, =CONCIONE_ROOT= (capitolo 9)    |
+| il commit           | =CONCIONE_SELF=, un valore: =(concione-self input)= (capitolo 9)  |
 
 * Il vocabolario di un verbo
 
@@ -35,7 +37,7 @@ Uno script di verbi scrive Emacs Lisp e queste funzioni, e nient'altro:
 #+end_src
 
 #+RESULTS:
-: (concione-verb-main concione-give concione-fail concione-say concione-ask concione-run concione-live concione-read concione-write concione-input concione-told concione-name concione-env concione-get concione-why concione-verb-try concione-verb-files concione-verb-load)
+: (concione-verb-main concione-give concione-fail concione-say concione-ask concione-run concione-live concione-read concione-write concione-input concione-told concione-name concione-env concione-get concione-self concione-why concione-verb-try concione-verb-files concione-verb-load)
 
 | funzione                                   | che cosa fa                                             |
 |--------------------------------------------+---------------------------------------------------------|

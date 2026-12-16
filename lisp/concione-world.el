@@ -31,6 +31,10 @@
   "Where the flake of the object NAME is."
   (concat "git+file:///" name))
 
+(defun concione-world--built (name)
+  "Where the object NAME is built, at its commit."
+  (concat "/nix/store/" name "-object"))
+
 (defun concione-world--answer (answer)
   "What a command answers for a verb that gives ANSWER.
 ANSWER is a value, or (fails CODE STORY): the verb fails, and tells STORY."
@@ -46,32 +50,33 @@ WORDS what it is called with, each WORD=VALUE, and ANSWER what it gives, as
 `concione-world--answer' says.  A call fed with a secret has WORDS as
 \(input TEXT WORDS).  Dry, a verb that reads gives the same, and one that
 writes predicts it."
-  (let ((url (concione-world--url name)))
+  (let ((url (concione-world--url name))
+        (built (concione-world--built name)))
     (cl-list*
      name url
      `(("nix" "flake" "metadata" "--refresh" "--json" ,url)
        . (ok ,(format "{\"locked\":{\"rev\":%S}}" concione-world-rev)))
-     ;; Its verbs, the names of the apps that `lib.verbs' made.
-     `(("nix" "eval" "--json" "--impure" ,(concat url "?rev=" concione-world-rev "#apps")
-        "--apply" ,concione--verbs-of-system)
-       . (ok ,(json-encode (vconcat (seq-map (lambda (verb) (plist-get (car verb) :name)) verbs)))))
+     ;; Nix builds it once at its commit, and says where.
+     `(,(concione--built-argv url concione-world-rev) . (ok ,(concat built "\n")))
+     ;; What it says of itself there, every verb a line each: a file, which
+     ;; `concione-world' puts among the files.
+     `((file ,(concione--said-path built))
+       . ,(mapconcat (lambda (verb) (concione-line (append (car verb) '(:interface "1.0"))))
+                     verbs ""))
      (seq-mapcat
       (pcase-lambda (`(,interface . ,calls))
         (let* ((verb (plist-get interface :name))
-               (app (concat url "?rev=" concione-world-rev "#" verb))
                (more (if (eq (plist-get interface :autonomy) 'read) "--dry-run" "--predict"))
-               (argv (lambda (words extra) `("nix" "run" ,app "--" ,@words ,@extra))))
-          (cons `(("nix" "run" ,app "--" "describe")
-                  . (ok ,(concione-line (append interface '(:interface "1.0")))))
-                (seq-mapcat
-                 (pcase-lambda (`(,words . ,answer))
-                   (seq-map (lambda (extra)
-                              (cons (pcase words
-                                      (`(input ,text ,words) `(input ,text ,(funcall argv words extra)))
-                                      (_ (funcall argv words extra)))
-                                    (concione-world--answer answer)))
-                            (list nil (list more))))
-                 calls))))
+               (argv (lambda (words extra) (concione--argv built verb (append words extra)))))
+          (seq-mapcat
+           (pcase-lambda (`(,words . ,answer))
+             (seq-map (lambda (extra)
+                        (cons (pcase words
+                                (`(input ,text ,words) `(input ,text ,(funcall argv words extra)))
+                                (_ (funcall argv words extra)))
+                              (concione-world--answer answer)))
+                      (list nil (list more))))
+           calls)))
       verbs))))
 
 (cl-defun concione-world (text &key objects compositions options person)
@@ -95,7 +100,13 @@ Every branch of every object is at `concione-world-rev'; a branch is asked as
           :files `(("/catalog.eld"
                     . ,(prin1-to-string (seq-map (pcase-lambda (`(,name ,url . ,_)) (cons (intern name) url))
                                                  objects)))
-                   ("/compositions.el" . ,(or compositions "")))))
+                   ("/compositions.el" . ,(or compositions ""))
+                   ;; What each object says of itself, where it is built.
+                   ,@(seq-mapcat (pcase-lambda (`(,_ ,_ . ,commands))
+                                   (seq-keep (lambda (command)
+                                               (pcase command (`((file ,path) . ,text) (cons path text))))
+                                             commands))
+                                 objects))))
    3))
 
 (provide 'concione-world)
