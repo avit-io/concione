@@ -44,7 +44,7 @@ stesso.
 * Fermare il ramo per tutto il giro
 
 Un ramo è fatto commit chiamata per chiamata. Dove si chiamano più verbi
-dello stesso oggetto, in un messaggio o in una composizione, perché tutti
+dello stesso oggetto, in un messaggio o in una funzione, perché tutti
 vedano lo stesso commit lo si ferma una volta con =pin=, gli si dà un nome
 con =let*=, e lo si passa a ciascuno. Nessuna regola lo fa di nascosto:
 dove il commit è uno solo, si legge.
@@ -52,8 +52,8 @@ dove il commit è uno solo, si legge.
 #+begin_src emacs-lisp
 (concione-world "(twice :service \"shop\")"
                 :objects (list shop)
-                :compositions
-                "(defun twice (service)
+                :functions
+                "(cl-defun twice (&key service)
                    \"The version twice, at one commit.\"
                    (let ((at (pin service \"main\")))
                      (list (send service 'version :at at :env \"staging\")

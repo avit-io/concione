@@ -7,21 +7,21 @@
 
 ;;; Commentary:
 ;; The gateway.  It knows no repository and no procedure: it is given a catalog, which says
-;; the objects and where their flake is, and a file of compositions, which says how their
+;; the objects and where their flake is, and a file of functions, which says how their
 ;; verbs are bound.  Who gives them makes it theirs (see the flake: `lib.concione').
 ;;
 ;; A message is read, never evaluated by Emacs:
 ;;   (OBJECT/VERB :at REF :WORD VALUE...)   handed over to the flake of OBJECT at REF
-;;   (COMPOSITION :WORD VALUE...)           a function of the compositions
+;;   (FUNCTION :WORD VALUE...)              a function of that file
 ;;   (let* ((NAME VALUE)...) MESSAGE)       a message with names
 ;;   (catalog)                              what there is
 ;;   (verbs OBJECT :at REF)                 the verbs of OBJECT at REF, and what each says of itself
 ;; A VALUE is a text, a name of let*, (pin OBJECT BRANCH), or a message: its answer.  The
-;; compositions are written in the same language, and in Emacs Lisp: see `concione-lang'.
+;; functions are written in the same language, and in Emacs Lisp: see `concione-lang'.
 ;; REF is a branch, a tag or a commit, and it is always said: no branch is taken for granted.
 ;;
 ;; What comes out is as for a verb.  The standard output is values only, a line of Lisp each,
-;; to be read back: a step for each message, and last the value of the composition.
+;; to be read back: a step for each message, and last the value of the function.
 ;;   (step (shop/version :env "staging") (at "0123…") (answered "1.0.7-staging.abcdef"))
 ;;   (done "registry/shop:1.0")
 ;; The standard error is the story, for who watches: what the verbs tell as they go, and why a
@@ -29,7 +29,7 @@
 ;; wrong and nothing was done, 3 dry and it could not see further.
 ;;
 ;; A verb answers with one value on its standard output, of the type it says it gives
-;; (:gives), and a composition has that value.  Dry, a verb that reads is asked dry, and one
+;; (:gives), and a function has that value.  Dry, a verb that reads is asked dry, and one
 ;; that writes is read as its prediction, with --predict: what it would give, (predicted ...).
 ;; An object that a prediction has changed is not asked again, since what it would answer is
 ;; not known: the step is (unpredictable), and the dry run ends there, with 3.
@@ -72,18 +72,18 @@ The examples are of a shop that is in no catalog: what there is, (catalog) says.
    "       concione [--dry-run | --yes | --confirm] [--story] < a file of messages\n"
    "\n"
    "A message calls a verb of an object, with its words by name.  To find them, in order:\n"
-   "  concione '(catalog)'                      the objects, and the compositions with their words\n"
+   "  concione '(catalog)'                      the objects, and the functions with their words\n"
    "  concione '(verbs shop :at \"main\")'        the verbs of the object shop, and the words each asks\n"
    "  concione '(shop/version :at \"main\" :env \"prod\")'\n"
    "                                            the verb version of shop, with its word env\n"
    "\n"
-   ":at is a branch, a tag or a commit of the object: a verb always asks it, a composition does not.\n"
+   ":at is a branch, a tag or a commit of the object: a verb always asks it, a function does not.\n"
    "A value is a text, \"prod\", or another message, whose answer goes in its place:\n"
    "  concione --dry-run '(shop/build :at \"main\" :version (shop/version :at \"main\" :env \"prod\"))'\n"
    "let* gives a name to what is used twice; pin is the commit at which a branch is now:\n"
    "  concione --dry-run '(let* ((at (pin shop \"main\")))\n"
    "                        (shop/build :at at :version (shop/version :at at :env \"prod\")))'\n"
-   "A composition is called in the same way, as (catalog) says it:\n"
+   "A function is called in the same way, as (catalog) says it:\n"
    "  concione --dry-run '(ship :service \"shop\" :env \"prod\")'\n"
    "\n"
    "Without --yes or --confirm nothing changes the world: a call that would is stopped first.\n"
@@ -111,11 +111,11 @@ error.  Else a new file of the call, under $XDG_CACHE_HOME/concione/calls, or
         (format "concione/calls/%s-%d.log" (format-time-string "%Y-%m-%dT%H-%M-%S") (emacs-pid))
         cache)))))
 
-(defun concione--called (composition)
-  "The message that calls COMPOSITION, (NAME ARGS DOC), with TEXT for each value."
-  (format "(%s)" (string-join (cons (symbol-name (car composition))
+(defun concione--called (function)
+  "The message that calls FUNCTION, (NAME ARGS DOC), with TEXT for each value."
+  (format "(%s)" (string-join (cons (symbol-name (car function))
                                     (seq-map (lambda (word) (format ":%s \"TEXT\"" word))
-                                             (car (concione-lang-args (nth 1 composition)))))
+                                             (car (concione-lang-args (nth 1 function)))))
                               " ")))
 
 (defun concione--written (name pairs)
@@ -164,7 +164,7 @@ the caller's own (DIRECT), else with 1."
 
 (defun concione--go-on (after k value)
   "The plan of K of VALUE, the steps that follow AFTER.
-K is the rest of a composition, which runs when the answer comes, after the
+K is the rest of a function, which runs when the answer comes, after the
 first message: an error in it ends the call with 1, and says after what."
   (pcase (sinopia-try (lambda () (funcall k value)))
     (`(ok ,plan) plan)
@@ -275,7 +275,7 @@ or nil if a line of TEXT is not an interface with a name."
 (defun concione--quiet (argv)
   "ARGV, a command of the gateway, that tells nothing while it goes well.
 What the gateway does to reach a verb, fetching and evaluating, is not a step
-of the composition: the story has the steps.  If it fails, it tells why."
+of the function: the story has the steps.  If it fails, it tells why."
   (sinopia-effect-told nil argv))
 
 (defun concione--last-line (error)
@@ -476,7 +476,7 @@ itself there.  Nothing is started: what is wrong with the call is said here."
     ((guard (not (stringp at)))
      (concione-fail (format "%s/%s: :at is not a text: %S" object verb at) 2))
     (url
-     ;; What the caller wrote is the caller's to mend: 2; what a composition did, 1.
+     ;; What the caller wrote is the caller's to mend: 2; what a function did, 1.
      (let ((code (if (plist-get context :direct) 2 1)))
        (pcase (concione--pairs-wrong pairs)
          ('nil
@@ -573,27 +573,27 @@ says of itself was written as it was built, closed off from the world."
                           objects)))
     (_ (sinopia-err 'not-a-catalog))))
 
-;;;; Compositions
+;;;; Functions
 
-;; A composition is a `defun' that speaks to the objects, in the language of `concione-lang':
+;; What a message calls is a `cl-defun' with &key, in the language of `concione-lang':
 ;;
-;;   (defun ship (service env)
+;;   (cl-defun ship (&key service (env "staging"))
 ;;     "Bring to ENV the last commit of the branch of ENV."
 ;;     (let* ((at      (pin service env))
 ;;            (version (send service 'version :at at :env env))
 ;;            (image   (send service 'build   :at at :version version)))
 ;;       (send service 'publish :at at :image image)))
 ;;
-;; It is called by its words, by a message and by another composition alike, (ship :service
-;; "shop" :env "prod"), and called by a message its value is said last: (done VALUE).  The
-;; words after &optional may be left out, and are then nil; &rest has no names, so a
-;; composition cannot have it.  A loop is a composition that calls itself.  Whether a step
-;; that changes the world is made is not the composition's to say: the call says it, with
-;; --yes or --confirm.
+;; It is called by its words, by a message and by another one alike, (ship :service "shop"),
+;; and called by a message its value is said last: (done VALUE).  A word written alone must be
+;; said, where Emacs would take nil; one written (WORD DEFAULT) may be left out.  A loop is a
+;; function that calls itself.  Whether a step that changes the world is made is not the
+;; function's to say: the call says it, with --yes or --confirm.
 ;;
-;; A `defun' that speaks to no object is a function, as (branch env), and who composes calls it
-;; as every function; a message calls it by its words.  The file is code, and trusted as a
-;; script is: its other forms define what it uses, and may `require' what is on the load path.
+;; A `defun' is a function of Emacs, as (branch env): it helps the others, speaks to no object,
+;; and no message calls it.  So how a function is called is in how it is written, not in what
+;; its body does.  The file is code, and trusted as a script is: its other forms define what
+;; it uses, and may `require' what is on the load path.
 
 (defun concione--pairs (words)
   "The pairs of WORDS, :KEY VALUE...: an alist from KEY to VALUE as a string."
@@ -607,69 +607,79 @@ says of itself was written as it was built, closed off from the world."
 
 (defun concione--scope (context &optional message)
   "The scope of `concione-lang' that CONTEXT is.
-It is of a message if MESSAGE, or of a composition.  A message calls by its
-words every `defun' of the file, a composition those that speak to the objects."
+It is of a message if MESSAGE, or of a function of the file."
   (let ((context (if message (append '(:direct t) context) context)))
     (list :objects (seq-map #'car (plist-get context :objects))
-          :compositions (if message (plist-get context :compositions)
-                          (seq-filter (lambda (one) (assq (car one) (plist-get context :bodies)))
-                                      (plist-get context :compositions)))
+          :functions (plist-get context :functions)
           :message message
           :send (apply-partially #'concione-send context)
           :pin (apply-partially #'concione-pin context)
           :wait (apply-partially #'concione-wait context)
           :call (apply-partially #'concione--compose context))))
 
-(defun concione--compositions (context forms)
-  "What the `defun's that FORMS have are, in CONTEXT: a result, a plist.
-:compositions are all, each (NAME ARGS DOC); :bodies those that speak to the
-objects, each (NAME . BODY), BODY with its macros expanded.  FORMS are
-evaluated, in order, and every composition is checked before anything is done."
+(defun concione--args-wrong (args)
+  "Why ARGS are not (&key WORD...), each WORD or (WORD DEFAULT), or nil."
+  (unless (and (eq (car-safe args) '&key) (proper-list-p args)
+               (seq-every-p (lambda (arg)
+                              (pcase arg
+                                ((or (and word (pred symbolp)) `(,(and word (pred symbolp)) ,_))
+                                 (not (string-prefix-p "&" (symbol-name word))))))
+                            (cdr args)))
+    (format "its arguments are (&key WORD... (WORD DEFAULT)...), and not %S" args)))
+
+(defun concione--functions (context forms)
+  "What the functions that FORMS have are, in CONTEXT: a result, a plist.
+:functions are the `cl-defun's, which a message calls by their words: each
+\(NAME ARGS DOC BODY), BODY with its macros expanded.  The other forms are
+evaluated, in order: a `defun' is a function of Emacs, and speaks to no object.
+Each is checked before anything is done."
   (sinopia-try
    (lambda ()
-     (let* ((defuns (seq-filter (lambda (form)
-                                  (pcase form (`(defun ,(pred symbolp) ,(pred listp) . ,_) t)))
-                                forms))
-            (listed (seq-map (pcase-lambda (`(,_ ,name ,args . ,body))
-                               (list name args (if (and (stringp (car body)) (cdr body)) (car body) "")))
-                             defuns)))
-       ;; A message gives each word by its name: what has no name cannot be given.
-       (pcase-dolist (`(,name ,args ,_) listed)
-         (when-let* ((nameless (seq-find (lambda (arg) (memq arg '(&rest &body &key))) args)))
-           (error "%s: a message gives each word by its name, and %s has none" name nameless)))
-       (dolist (form forms) (eval form t))
-       (let* ((expanded (seq-map (pcase-lambda (`(,_ ,name ,_ . ,body)) (cons name (concione-lang-expand (macroexp-progn body))))
-                                 defuns))
-              (scope (lambda (bodies) (concione--scope (append (list :compositions listed :bodies bodies) context))))
-              ;; Who calls a composition is one: again, until no other is found.
-              (bodies (named-let next ((bodies nil))
-                        (let ((found (seq-filter (pcase-lambda (`(,_ . ,body)) (concione-lang-calls-p (funcall scope bodies) body))
-                                                 expanded)))
-                          (if (= (length found) (length bodies)) found (next found))))))
-         (pcase-dolist (`(,name . ,body) bodies)
-           (when-let* ((why (concione-lang-wrong (funcall scope bodies) body)))
-             (error "%s: %s" name why))
-           ;; It is no function: called as one, where it cannot be seen, it says so.
-           (fset name (lambda (&rest _) (error "%s speaks to the objects: a composition calls it, not a function" name))))
-         (list :compositions listed :bodies bodies))))))
+     (let* ((mine (lambda (form) (pcase form (`(cl-defun ,(pred symbolp) ,(pred listp) . ,_) t))))
+            (called (seq-map (pcase-lambda (`(,_ ,name ,args . ,body))
+                               (let ((doc (if (and (stringp (car body)) (cdr body)) (car body) "")))
+                                 (list name args doc (macroexp-progn body))))
+                             (seq-filter mine forms)))
+            (scope (concione--scope (append (list :functions called) context))))
+       (pcase-dolist (`(,name ,args . ,_) called)
+         (when-let* ((why (concione--args-wrong args))) (error "%s: %s" name why))
+         ;; It is no function of Emacs: called as one, where it cannot be seen, it says so.
+         (fset name (lambda (&rest _) (error "%s is called by its words, in a `cl-defun' or a message" name))))
+       (dolist (form (seq-remove mine forms))
+         (pcase form
+           (`(defun ,name ,_ . ,body)
+            (when (concione-lang-calls-p scope (concione-lang-expand (macroexp-progn body)))
+              (error "%s speaks to the objects: write it (cl-defun %s (&key ...) ...)" name name))))
+         (eval form t))
+       (list :functions
+             (seq-map (pcase-lambda (`(,name ,args ,doc ,body))
+                        (let ((body (concione-lang-expand body)))
+                          (when-let* ((why (concione-lang-wrong scope body))) (error "%s: %s" name why))
+                          (list name args doc body)))
+                      called))))))
 
 (defun concione--compose (context name words)
-  "The steps of the composition NAME of CONTEXT, called with WORDS.
-WORDS are (:WORD VALUE...).  They open a node of the tree of the call, and
-close it with their value.  A word that is not given is nil.  A function, that
-speaks to no object, has no node."
-  (let* ((args (apply #'append (concione-lang-args (nth 1 (assq name (plist-get context :compositions))))))
-         (env (seq-map (lambda (arg) (cons arg (plist-get words (intern (format ":%s" arg))))) args))
-         (tree (plist-get context :tree)))
-    (pcase (assq name (plist-get context :bodies))
-      ('nil (lambda (k) (funcall k (apply name (seq-map #'cdr env)))))
-      (`(,_ . ,body)
-       (let ((steps (concione-lang-steps (concione--scope context) body env)))
-         (lambda (k)
-           (cons (sinopia-effect-say (concione-tree-open tree (concione--written name (seq-filter #'cdr env))))
-                 (funcall steps (lambda (value)
-                                  (cons (sinopia-effect-say (concione-tree-close tree value))
-                                        (funcall k value)))))))))))
+  "The steps of the function NAME of CONTEXT, called with WORDS.
+WORDS are (:WORD VALUE...); one that is not said has its default.  They open a
+node of the tree of the call, and close it with their value, unless it speaks
+to no object."
+  (pcase-let* ((`(,_ (,_ . ,args) ,_ ,body) (assq name (plist-get context :functions)))
+               (said (lambda (arg) (intern (format ":%s" (or (car-safe arg) arg)))))
+               (env (seq-reduce (lambda (env arg)
+                                  (append env (list (cons (or (car-safe arg) arg)
+                                                          (if (plist-member words (funcall said arg))
+                                                              (plist-get words (funcall said arg))
+                                                            (eval (cadr arg) (append env '(t))))))))
+                                args nil))
+               (scope (concione--scope context))
+               (tree (plist-get context :tree))
+               (steps (concione-lang-steps scope body env)))
+    (if (not (concione-lang-calls-p scope body)) steps
+      (lambda (k)
+        (cons (sinopia-effect-say (concione-tree-open tree (concione--written name (seq-filter #'cdr env))))
+              (funcall steps (lambda (value)
+                               (cons (sinopia-effect-say (concione-tree-close tree value))
+                                     (funcall k value)))))))))
 
 ;;;; Receiving
 
@@ -677,8 +687,8 @@ speaks to no object, has no node."
   "What there is in CONTEXT, one a line, to be read back."
   (concat (mapconcat (pcase-lambda (`(,name . ,url)) (concione-line (list 'object (intern name) url)))
                      (plist-get context :objects))
-          (mapconcat (lambda (composition) (concione-line (cons 'composition composition)))
-                     (plist-get context :compositions))))
+          (mapconcat (lambda (one) (concione-line (cons 'cl-defun (take 3 one))))
+                     (plist-get context :functions))))
 
 (defun concione--message-wrong (context message)
   "Why MESSAGE cannot be sent in CONTEXT, or nil.
@@ -690,8 +700,8 @@ told how its thing is called."
      (cond ((not (assoc (format "%s" object) (plist-get context :objects))) (format "%s: not in the catalog" object))
            ((not (pcase words (`(:at ,(pred stringp)) t)))
             (format "verbs %s: says no :at, as (verbs %s :at \"BRANCH\")" object object))))
-    ((and `(composition ,name . ,_) (let (and composition (pred identity)) (assq name (plist-get context :compositions))))
-     (format "composition: a line of the catalog; a composition is called by its name: %s" (concione--called composition)))
+    ((and `(cl-defun ,name . ,_) (let (and function (pred identity)) (assq name (plist-get context :functions))))
+     (format "cl-defun: a line of the catalog; a function is called by its name: %s" (concione--called function)))
     ((and `(object ,name . ,_) (guard (assoc (format "%s" name) (plist-get context :objects))))
      (format "object: a line of the catalog; an object is asked by its verbs: (%s/VERB :at \"BRANCH\" ...)" name))
     ((pred consp) (concione-lang-message-wrong (concione--scope context t) message))
@@ -708,7 +718,7 @@ The answer of a verb is its step; any other value is said at the end."
      (pcase (sinopia-try
              (lambda ()
                (funcall (concione-lang-steps (concione--scope context t) message nil)
-                        (if (or (eq (car message) 'let*) (assq (car message) (plist-get context :compositions)))
+                        (if (or (eq (car message) 'let*) (assq (car message) (plist-get context :functions)))
                             (lambda (value) (list (sinopia-effect-out (concione-line (list 'done value)))))
                           #'ignore))))
        (`(ok ,plan) plan)
@@ -765,7 +775,7 @@ that PARSE refuses, leaves with 2."
 
 (defun concione-receive (world input)
   "The plan of the messages that INPUT carries, answered in WORLD.
-WORLD is a plist: :catalog and :compositions are the paths of their files,
+WORLD is a plist: :catalog and :functions are the paths of their files,
 each may be missing.  The messages are the one argument of INPUT, or without it
 its standard input: one or many, done in order, and a verb that fails leaves the
 rest undone.  --dry-run, --yes and --confirm hold for every message, and one of
@@ -780,7 +790,7 @@ leaves with 2 and nothing is done."
       (plist-get world :catalog) #'concione--objects
       (lambda (objects)
         (concione--with-file
-         (plist-get world :compositions) #'concione-messages
+         (plist-get world :functions) #'concione-messages
          (lambda (forms)
            (let ((context (list :objects objects
                                 :dry (alist-get 'dry-run options) :yes (alist-get 'yes options)
@@ -792,13 +802,13 @@ leaves with 2 and nothing is done."
                                 :tree (concione-tree)
                                 ;; What each verb said of itself, at its commit.
                                 :described (list nil))))
-             (pcase (concione--compositions context forms)
+             (pcase (concione--functions context forms)
                (`(err ,condition)
-                (concione-fail (format "the compositions do not read: %s"
+                (concione-fail (format "the functions do not read: %s"
                                        (error-message-string condition))
                                2))
-               (`(ok ,compositions)
-                (let ((context (append compositions context)))
+               (`(ok ,functions)
+                (let ((context (append functions context)))
                   (pcase arguments
                     ((guard (alist-get 'help options))
                      (list (sinopia-effect-out (concat (concione--usage) "\n"))))

@@ -12,7 +12,7 @@
 ;;   CONCIONE_SELF   to a repository that answers: where its source is, and at which commit
 ;;                   {"root": "/nix/store/...-source", "rev": "0123...", "count": 12}
 ;;   CONCIONE_HAS    to a gateway: the files it was made with
-;;                   {"catalog": "/nix/store/...", "compositions": "/nix/store/..."}
+;;                   {"catalog": "/nix/store/...", "functions": "/nix/store/..."}
 ;;
 ;; This file is the only one that reads them.
 
@@ -40,10 +40,10 @@ INPUT is the second argument of the function of a verb."
 
 (defun concione-self-has (input)
   "What the gateway that receives INPUT was made with: a plist.
-:catalog and :compositions are the paths of their files; each may be missing."
+:catalog and :functions are the paths of their files; each may be missing."
   (let ((said (concione-self--said "CONCIONE_HAS" input)))
     (append (and (alist-get 'catalog said) (list :catalog (alist-get 'catalog said)))
-            (and (alist-get 'compositions said) (list :compositions (alist-get 'compositions said))))))
+            (and (alist-get 'functions said) (list :functions (alist-get 'functions said))))))
 
 (provide 'concione-self)
 ;;; concione-self.el ends here

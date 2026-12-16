@@ -28,8 +28,8 @@ in
     # A repository that answers: `lib.object pkgs { inherit self; }' is the package that the
     # gateway builds once for a commit, and then speaks to: bin/verb, and what it says of itself.
     object = import ./object.nix { inherit sinopia lisp; };
-    # The gateway made someone's: `lib.gateway pkgs { catalog; compositions; }' is a package
-    # whose bin/concione answers with those objects and those compositions, and nothing else.
+    # The gateway made someone's: `lib.gateway pkgs { catalog; functions; }' is a package
+    # whose bin/concione answers with those objects and those functions, and nothing else.
     gateway = import ./gateway.nix { inherit sinopia lisp; script = ../bin/concione.el; };
   };
 

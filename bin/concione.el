@@ -1,5 +1,5 @@
 ;;; concione.el --- The gateway, as a script  -*- lexical-binding: t; -*-
-;; The gateway of whoever made it theirs: it answers with the catalog and the compositions
+;; The gateway of whoever made it theirs: it answers with the catalog and the functions
 ;; that Nix says it has (see `concione-self-has'), and nothing else.
 (require 'concione)
 (sinopia-script-main

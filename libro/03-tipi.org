@@ -82,5 +82,5 @@ parte, e dice com'è fatto il tipo che voleva.
 * E indietro
 
 Anche ciò che un verbo dà ha un tipo, =:gives=, e il gateway lo legge con
-quello: una composizione riceve un valore, non un testo da interpretare.
+quello: una funzione riceve un valore, non un testo da interpretare.
 Il capitolo 4 lo mostra dal lato del gateway.

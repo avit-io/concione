@@ -140,4 +140,4 @@ tenuto a leggere, e il tentativo è un errore suo.
 
 Un verbo non sa quali ambienti ci sono, a che cosa serve la sua risposta,
 né chi viene dopo. È ciò che non sa a tenerlo fermo: lo si può chiamare
-da una composizione, da un terminale o da Emacs, e risponde lo stesso.
+da una funzione, da un terminale o da Emacs, e risponde lo stesso.

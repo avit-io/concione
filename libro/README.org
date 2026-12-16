@@ -21,7 +21,7 @@ riga di Lisp. Il giro è un piano, e un piano si legge prima di farlo.
 #+end_quote
 
 Tutto il resto discende da qui: i tipi delle parole, il secco, il commit
-fermo, il segreto, le composizioni. Se una parte del libro sembra
+fermo, il segreto, le funzioni. Se una parte del libro sembra
 un'aggiunta, è un difetto: va detto.
 
 * Come leggerlo
@@ -39,7 +39,7 @@ fatti di valori (=concione-world=), e il gateway non se ne accorge.
 4. [[file:04-uscita.org][Che cosa esce]]: valori, racconto, e un codice.
 5. [[file:05-secco.org][A secco]]: il giro letto prima di farlo, fin dove si vede.
 6. [[file:06-commit.org][Un commit solo]]: ciò che un verbo dice di sé è ciò che gira.
-7. [[file:07-composizioni.org][Le composizioni]]: messaggi legati, in Lisp.
+7. [[file:07-funzioni.org][Le funzioni]]: messaggi legati, in Lisp.
 8. [[file:08-segreto.org][Il segreto]]: un dato come gli altri, che non si vede mai.
 9. [[file:09-farlo-proprio.org][Farlo proprio]]: il motore, e chi lo estende.
 10. [[file:10-emacs.org][In Emacs]]: un blocco Org è un messaggio, e la sua risposta un dato.
@@ -55,7 +55,7 @@ lo spiega.
 * Che cosa non è
 
 Non è un orchestratore: non tiene stato fra un giro e l'altro, e non
-decide niente che una composizione non dica. Non è un sistema di tipi: i
+decide niente che una funzione non dica. Non è un sistema di tipi: i
 tipi delle parole si controllano quando arrivano, non prima. E non sa
 nulla di nessun repository in particolare: chi lo usa gli dà un catalogo
-e le sue composizioni, e lo fa suo.
+e le sue funzioni, e lo fa suo.

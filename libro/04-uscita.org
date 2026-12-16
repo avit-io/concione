@@ -21,21 +21,21 @@ stesso modo, e ciascuno per una cosa sola.
 |      3 | a secco, non si vede oltre (capitolo 5)                 |
 
 Un verbo dà /un/ valore. Il gateway dà un passo per messaggio, e per
-ultimo il valore della composizione. Chi fallisce non dà niente: lo
+ultimo il valore della funzione. Chi fallisce non dà niente: lo
 dicono il codice e il racconto.
 
 Un errore, del gateway o di un verbo, è una riga sola, =CHI: CHE COSA=:
-=CHI= è ciò di cui si parla, un oggetto, un verbo, una composizione;
+=CHI= è ciò di cui si parla, un oggetto, un verbo, una funzione;
 =CHE COSA= è ciò che non va. Quanto sia grave lo dice il codice, non la
 riga.
 
 * L'albero
 
 Chi guarda vede la chiamata come il gateway la valuta: un albero. Una
-composizione è un nodo, che si apre quando è chiamata e si chiude con il
+funzione è un nodo, che si apre quando è chiamata e si chiude con il
 suo valore, =done=. Un passo, =pin=, un messaggio a un verbo, =wait=, è una
 foglia del nodo in cui sta, con ciò che ha risposto: a secco dice
-=(predicted)=, e se non si vede =? (unpredictable)=. Una composizione che
+=(predicted)=, e se non si vede =? (unpredictable)=. Una funzione che
 chiama sé stessa, per fare un altro giro, apre un nodo dentro il suo.
 
 : ship :service "shop"
@@ -132,6 +132,6 @@ ripete, perché potrebbe essere un segreto.
 * Perché così
 
 Perché chi legge l'uscita è spesso un altro programma: Emacs, una
-pipeline, un'altra composizione. Se sull'uscita ci sono solo valori,
+pipeline, un'altra funzione. Se sull'uscita ci sono solo valori,
 =read= basta, e un giro intero si rilegge come dato. Il racconto resta
 per chi guarda, e il codice per chi deve decidere se andare avanti.

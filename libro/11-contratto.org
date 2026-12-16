@@ -3,7 +3,7 @@
 
 * Che cosa non cambia
 
-Un repository che offre verbi e chi scrive composizioni si appoggiano a
+Un repository che offre verbi e chi scrive funzioni si appoggiano a
 concione. Perché non debbano muoversi ogni volta che concione cambia,
 ciò su cui si appoggiano è scritto qui, ed è chiuso: l'/interfaccia 1.0/.
 Dentro 1.x si aggiunge, non si cambia. Ciò che sta sotto, Sinopia, è
@@ -100,11 +100,11 @@ check, con =concione-verb-check-batch=.
 #+RESULTS:
 : (sinopia-effect-say)
 
-* Il vocabolario delle composizioni
+* Il vocabolario delle funzioni
 
-Una composizione scrive Emacs Lisp, le chiamate ai verbi e alle altre
-composizioni, =send=, =pin=, =wait= e =fail= (capitolo 7). Si prova con
-=concione-world= (capitolo 9). È di chi scrive le composizioni e del loro
+Una funzione scrive Emacs Lisp, le chiamate ai verbi e alle altre
+funzioni, =send=, =pin=, =wait= e =fail= (capitolo 7). Si prova con
+=concione-world= (capitolo 9). È di chi scrive le funzioni e del loro
 gateway: i repository coi verbi non la vedono.
 
 * Quando cambia
