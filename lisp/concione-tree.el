@@ -1,7 +1,7 @@
 ;;; concione-tree.el --- The tree of a call, as it is evaluated  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
-;; What is seen of a call: the tree of its evaluation.  A composition is a node, opened when it
+;; What is seen of a call: the tree of its evaluation.  A function is a node, opened when it
 ;; is called and closed with its value; a step (pin, send, wait) is a leaf, with what it
 ;; answered.  These functions only make the lines: the gateway says them, on the standard
 ;; error, as the call goes.  A tree is a cell with the depth of the node that is open: the
@@ -55,7 +55,7 @@ HOW is answered, predicted or unpredictable."
             (_ "? (unpredictable)"))))
 
 (defun concione-tree-open (tree message)
-  "The line that opens, in TREE, the node of the composition that MESSAGE calls."
+  "The line that opens, in TREE, the node of the function that MESSAGE calls."
   (prog1 (format "%s%s\n" (concione-tree--prefix (car tree) nil)
                  (concione-tree--message message))
     (setcar tree (1+ (car tree)))))

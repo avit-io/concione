@@ -3,7 +3,7 @@
 
 * Che cosa non cambia
 
-Un repository che offre verbi e chi scrive composizioni si appoggiano a
+Un repository che offre verbi e chi scrive funzioni si appoggiano a
 concione. Perché non debbano muoversi ogni volta che concione cambia,
 ciò su cui si appoggiano è scritto qui, ed è chiuso: l'/interfaccia 1.0/.
 Dentro 1.x si aggiunge, non si cambia. Ciò che sta sotto, Sinopia, è
@@ -37,14 +37,14 @@ Uno script di verbi scrive Emacs Lisp e queste funzioni, e nient'altro:
 #+end_src
 
 #+RESULTS:
-: (concione-verb-main concione-give concione-fail concione-say concione-ask concione-run concione-live concione-read concione-write concione-input concione-told concione-name concione-env concione-get concione-self concione-why concione-verb-try concione-verb-files concione-verb-load)
+: (concione-verb-main concione-give concione-fail concione-say concione-ask concione-live concione-read concione-write concione-input concione-told concione-name concione-env concione-get concione-self concione-why concione-verb-try concione-verb-files concione-verb-load)
 
 | funzione                                   | che cosa fa                                             |
 |--------------------------------------------+---------------------------------------------------------|
 | =concione-verb-main=                       | l'ultima riga dello script: i verbi, e i tipi           |
 | =concione-give=, =concione-fail=           | dà il valore; esce col racconto e un codice             |
 | =concione-say=                             | una riga del racconto                                   |
-| =concione-ask=, =concione-run=, =concione-live= | un comando che legge; che cambia; che cambia in diretta |
+| =concione-ask=, =concione-live=            | un comando che legge; uno che cambia, e si vede mentre va |
 | =concione-read=, =concione-write=          | un file                                                 |
 | =concione-input=                           | un comando col segreto sull'ingresso                    |
 | =concione-told=                            | un comando, e che cosa racconta mentre va               |
@@ -100,11 +100,11 @@ check, con =concione-verb-check-batch=.
 #+RESULTS:
 : (sinopia-effect-say)
 
-* Il vocabolario delle composizioni
+* Il vocabolario delle funzioni
 
-Una composizione scrive Emacs Lisp, le chiamate ai verbi e alle altre
-composizioni, =send=, =pin=, =wait= e =fail= (capitolo 7). Si prova con
-=concione-world= (capitolo 9). È di chi scrive le composizioni e del loro
+Una funzione scrive Emacs Lisp, le chiamate ai verbi e alle altre
+funzioni, =send=, =pin=, =wait= e =fail= (capitolo 7). Si prova con
+=concione-world= (capitolo 9). È di chi scrive le funzioni e del loro
 gateway: i repository coi verbi non la vedono.
 
 * Quando cambia

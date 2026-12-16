@@ -9,19 +9,19 @@ gli dà due file, e ne fa un comando suo:
 | che cosa         | che cos'è                                          |
 |------------------+----------------------------------------------------|
 | il catalogo      | gli oggetti, e dove sta il loro flake              |
-| le composizioni  | un file di =defun=                                 |
-| una libreria     | ciò che le composizioni richiedono, sul =loadPath= |
+| le funzioni      | un file di =cl-defun=                              |
+| una libreria     | ciò che le funzioni richiedono, sul =loadPath=     |
 
 #+begin_src nix :eval no
 concione.lib.gateway pkgs {
   catalog = ./catalog.eld;           # ((shop . "git+ssh://git.example/shop"))
-  compositions = ./compositions.el;
+  functions = ./functions.el;
   loadPath = [ ./lisp ];
 }
 #+end_src
 
 dà un pacchetto con =bin/concione=, che risponde con quegli oggetti e
-quelle composizioni, e con nient'altro.
+quelle funzioni, e con nient'altro.
 
 * I verbi di un repository
 
@@ -73,16 +73,16 @@ non chi lo chiama, e lo legge un file solo, =lisp/concione-self.el=.
 | chi           | la variabile     | che cosa dice                                  |
 |---------------+------------------+------------------------------------------------|
 | un repository | =CONCIONE_SELF=  | dove sta il suo sorgente, e a che commit       |
-| un gateway    | =CONCIONE_HAS=   | dove stanno il catalogo e le composizioni      |
+| un gateway    | =CONCIONE_HAS=   | dove stanno il catalogo e le funzioni      |
 
 Un verbo lo chiede con =(concione-self input)=, che dà =(:root DOVE :rev
 COMMIT :count QUANTI)=: risponde per quel repository, a quel commit, da
 dovunque lo si lanci. Un albero con modifiche non ancora in un commit non
 ha commit: =:rev= e =:count= sono =nil=.
 
-* Provare le proprie composizioni
+* Provare le proprie funzioni
 
-Un file di composizioni è codice, e si prova come il libro: con oggetti
+Un file di funzioni è codice, e si prova come il libro: con oggetti
 fatti di valori. Nessun flake, nessuna rete.
 
 #+begin_src emacs-lisp
@@ -93,8 +93,8 @@ fatti di valori. Nessun flake, nessuna rete.
                  '((:name "version" :autonomy read :gives string
                     :asks ((env string :doc "l'ambiente")))
                    (("env=prod") . "1.0"))))
- :compositions
- "(defun release (service)
+ :functions
+ "(cl-defun release (&key service)
     \"The version of prod, with a v.\"
     (concat \"v\" (send service 'version :at \"main\" :env \"prod\")))")
 #+end_src

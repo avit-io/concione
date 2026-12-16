@@ -78,19 +78,19 @@ As its bin/verb would: the verb is its first argument."
     (should (equal (concione-self (sinopia-script-input)) '(:root nil :rev nil :count nil)))
     (should (equal (concione-self (funcall said "CONCIONE_SELF" "not json")) '(:root nil :rev nil :count nil)))
     (should (equal (concione-self-has (funcall said "CONCIONE_HAS"
-                                               "{\"catalog\":\"/k.eld\",\"compositions\":\"/c.el\"}"))
-                   '(:catalog "/k.eld" :compositions "/c.el")))
-    (should (equal (concione-self-has (funcall said "CONCIONE_HAS" "{\"catalog\":\"/k.eld\",\"compositions\":null}"))
+                                               "{\"catalog\":\"/k.eld\",\"functions\":\"/c.el\"}"))
+                   '(:catalog "/k.eld" :functions "/c.el")))
+    (should (equal (concione-self-has (funcall said "CONCIONE_HAS" "{\"catalog\":\"/k.eld\",\"functions\":null}"))
                    '(:catalog "/k.eld")))
     (should (equal (concione-self-has (sinopia-script-input)) nil))))
 
 (ert-deftest concione-a-gateway-is-made-of-what-nix-says-it-has ()
-  ;; bin/concione.el: the catalog and the compositions are those of CONCIONE_HAS, and no others.
+  ;; bin/concione.el: the catalog and the functions are those of CONCIONE_HAS, and no others.
   (should (equal (seq-take
                   (sinopia-effect-denote
                    (let ((input (sinopia-script-input
                                  :argv '("(catalog)")
-                                 :env '(("CONCIONE_HAS" . "{\"catalog\":\"/k.eld\",\"compositions\":null}")))))
+                                 :env '(("CONCIONE_HAS" . "{\"catalog\":\"/k.eld\",\"functions\":null}")))))
                      (concione-receive (concione-self-has input) input))
                    (list :files '(("/k.eld" . "((shop . \"git+ssh://git.example/shop\"))"))))
                   3)
@@ -226,22 +226,22 @@ It prints the pairs it is given."
 (defconst concione-test--rev "0123456789abcdef0123456789abcdef01234567"
   "The commit the branch of shop is at.")
 
-(defconst concione-test--compositions
+(defconst concione-test--functions
   "(defun shop-test-registry (image) (concat \"registry/\" image))
 
-(defun ship (service env)
+(cl-defun ship (&key service env)
   \"Ship the last commit of the branch of ENV.\"
   (let* ((at      (pin service env))
          (version (send service 'version :at at :env env))
          (image   (send service 'build   :at at :version version)))
     (send service 'publish :at at :image image :to (shop-test-registry image))))
 
-(defun rebuild (service)
+(cl-defun rebuild (&key service)
   \"Build, and ask the version again.\"
   (send service 'build :at \"main\" :version \"1.0\")
   (send service 'version :at \"main\" :env \"staging\"))
 
-(defun settled (service tries)
+(cl-defun settled (&key service tries)
   \"Ask the version until it is 1.0, TRIES times at most.\"
   (let ((version (send service 'version :at \"main\" :env \"staging\")))
     (wait 30)
@@ -249,39 +249,39 @@ It prints the pairs it is given."
           ((equal tries \"1\") (fail \"it does not come\"))
           (t (settled :service service :tries (number-to-string (1- (string-to-number tries))))))))
 
-(defun publish-there (service)
+(cl-defun publish-there (&key service)
   \"Enter the registry, and publish there.\"
   (send service 'publish :at \"main\" :image \"shop:1\" :to \"registry.example/shop:1\"
         :access (send service 'login :at \"main\" :to \"registry.example/shop\")))
 
-(defun moor (env)
+(cl-defun moor (&key env)
   \"Moor.\"
   (pin shop (error \"no branch for %s\" env)))
 
-(defun bump (service)
+(cl-defun bump (&key service)
   \"Add one to the version: a slip that comes after the first message.\"
   (+ 1 (send service 'version :at \"main\" :env \"staging\")))
 
-(defun twice (service)
-  \"Ask the version twice, of a composition.\"
+(cl-defun twice (&key service)
+  \"Ask the version twice, of a function.\"
   (list (asked-once :service service) (asked-once :service service)))
 
-(defun asked-once (service)
+(cl-defun asked-once (&key service)
   \"The version, with a v.\"
   (concat \"v\" (shop/version :at \"main\" :env \"staging\")))
 
-(defun aim (service)
+(cl-defun aim (&key service)
   \"Ask the version at a target that is a value of a sum.\"
   (send service 'version :at \"main\" :target '(commit \"0123\")))
 
-(defun greet (name &optional greeting)
+(cl-defun greet (&key name (greeting \"hello\"))
   \"Greet NAME, with GREETING or hello.\"
-  (concat (or greeting \"hello\") \" \" name))
+  (concat greeting \" \" name))
 
-(defun feeder (env)
+(cl-defun feeder (&key env)
   \"The branch that feeds ENV: a value, not a plan.\"
   (if (equal env \"prod\") \"main\" env))"
-  "A file of compositions, with a function that one of them uses.")
+  "A file of functions, with a function that one of them uses.")
 
 (defun concione-test--rev-of (at)
   "The commit at which AT of shop is: AT if it is one, else one made of its name."
@@ -346,7 +346,7 @@ the tree's, tested there."
 
 (defun concione-test--out-code (result)
   "Of RESULT, (OUT ERR CODE), what is given: (OUT CODE).
-For what a composition binds and gives; what is seen of it is the tree's."
+For what a function binds and gives; what is seen of it is the tree's."
   (list (car result) (nth 2 result)))
 
 (defun concione-test--last (result)
@@ -358,15 +358,15 @@ What is said after the tree of the call, as why it ended."
         (nth 2 result)))
 
 (defun concione-test--receive (text commands &optional argv env files)
-  "What concione gives for TEXT, with the object shop and the compositions: (OUT ERR CODE).
+  "What concione gives for TEXT, with the object shop and the functions: (OUT ERR CODE).
 ARGV are the options of the call, ENV its environment, FILES more files."
   (seq-take (sinopia-effect-denote
-             (concione-receive '(:catalog "/catalog.eld" :compositions "/compositions.el")
+             (concione-receive '(:catalog "/catalog.eld" :functions "/functions.el")
                                (sinopia-script-input :argv (append argv (and text (list text))) :env env))
              (list :commands commands
                    :files (append files (concione-test--files commands)
                                   `(("/catalog.eld" . "((shop . \"git+ssh://git.example/shop\"))")
-                                    ("/compositions.el" . ,concione-test--compositions)))))
+                                    ("/functions.el" . ,concione-test--functions)))))
             3))
 
 (ert-deftest concione-a-reading-of-an-object-is-asked-of-its-flake ()
@@ -391,7 +391,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                    '("" "shop: no branch or tag moon\n" 2)))
     (should (equal (concione-test--last (concione-test--receive "(verbs shop :at \"moon\")" not-there))
                    '("" "shop: no branch or tag moon\n" 2)))
-    ;; A composition wrote it: the call failed, 1.
+    ;; A function wrote it: the call failed, 1.
     (should (equal (concione-test--last (concione-test--receive "(ship :service \"shop\" :env \"moon\")"
                                                                 not-there '("--dry-run")))
                    '("" "shop: no branch or tag moon\n" 1)))
@@ -438,21 +438,21 @@ is told from a flake that cannot be reached, by the same tool with the same acce
     (should-not (funcall story '("--moon") '(("HOME" . "/home/a"))))))
 
 (ert-deftest concione-what-is-seen-is-the-tree-of-the-call ()
-  "A composition is a node, closed with its value; a step is a leaf of the node it is in."
+  "A function is a node, closed with its value; a step is a leaf of the node it is in."
   (let* ((shop (concione-world-object
                 "shop"
                 '((:name "version" :autonomy read :gives string :asks ((env string :doc "e")))
                   (("env=staging") . "1.0"))
                 '((:name "build" :autonomy write :gives string :asks ((version string :doc "v")))
                   (("version=1.0") . "shop:1.0"))))
-         (compositions
-          "(defun inner (service) \"I.\"
+         (functions
+          "(cl-defun inner (&key service) \"I.\"
              (send service 'version :at \"main\" :env \"staging\"))
-           (defun outer (service) \"O.\"
+           (cl-defun outer (&key service) \"O.\"
              (send service 'build :at \"main\" :version (inner :service service)))")
          (rev (substring concione-world-rev 0 7)))
     (should (equal (nth 1 (concione-world "(outer :service \"shop\")" :objects (list shop)
-                                          :compositions compositions :options '("--dry-run")))
+                                          :functions functions :options '("--dry-run")))
                    (concat "outer :service \"shop\"\n"
                            "├─ inner :service \"shop\"\n"
                            "│  ├─ shop/version :env \"staging\" @" rev " → \"1.0\"\n"
@@ -578,10 +578,10 @@ is told from a flake that cannot be reached, by the same tool with the same acce
       (should-not (string-empty-p err)))))
 
 (ert-deftest concione-a-call-stands-where-a-value-is-made-in-order ()
-  "What a composition says is as Lisp says it, with a call in the place of a value."
+  "What a function says is as Lisp says it, with a call in the place of a value."
   (let ((value (lambda (body)
                  (car (last (split-string
-                             (car (concione-world "(f :x \"1\")" :compositions (format "(defun f (x) %s)\n(defun two (n) (pin shop \"main\") n)" body)
+                             (car (concione-world "(f :x \"1\")" :functions (format "(cl-defun f (&key x) %s)\n(cl-defun two (&key n) (pin shop \"main\") n)" body)
                                                   :objects (list (concione-world-object "shop"))))
                              "\n" t))))))
     (pcase-dolist (`(,body . ,expected)
@@ -604,11 +604,11 @@ is told from a flake that cannot be reached, by the same tool with the same acce
   "What waits for the world asks it many times, and does not run out of depth."
   (should (equal (nth 2 (concione-world
                          "(again :n \"300\")" :objects (list (concione-world-object "shop"))
-                         :compositions "(defun again (n) (pin shop \"main\")
+                         :functions "(cl-defun again (&key n) (pin shop \"main\")
                            (if (equal n \"0\") n (again :n (number-to-string (1- (string-to-number n))))))"))
                  0)))
 
-(ert-deftest concione-a-composition-that-cannot-run-is-said-when-it-is-read ()
+(ert-deftest concione-a-function-that-cannot-run-is-said-when-it-is-read ()
   "And not halfway, after a change."
   (pcase-dolist (`(,body . ,why)
                  '(("(mapcar (lambda (b) (pin shop b)) x)" . "(pin shop b) is in a lambda")
@@ -619,14 +619,14 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                    ("(let ((case-fold-search nil)) (wait x))" . "case-fold-search is a variable of Emacs")
                    ("(pin shop)" . "(pin shop) is not a call: (pin OBJECT BRANCH)")
                    ("(list (shop/version :env x))" . "shop/version: says no :at")))
-    (pcase-let ((`(,_ ,err ,code) (concione-world "(catalog)" :compositions (format "(defun f (x) %s)\n(defun g (x) (wait x))" body))))
+    (pcase-let ((`(,_ ,err ,code) (concione-world "(catalog)" :functions (format "(cl-defun f (&key x) %s)\n(cl-defun g (&key x) (wait x))" body))))
       (should (equal (list body code) (list body 2)))
-      (should (string-match-p (concat "\\`the compositions do not read: f: " (if (string-search "\"?" why) "g: " (regexp-quote why))) err)))))
+      (should (string-match-p (concat "\\`the functions do not read: f: " (if (string-search "\"?" why) "g: " (regexp-quote why))) err)))))
 
 (ert-deftest concione-a-line-of-the-catalog-is-told-how-its-thing-is-called ()
   "Who sends back a line of the catalog is told the form of the message."
-  (should (equal (concione-test--receive "(composition ship (service env) \"Ship.\")" nil)
-                 '("" "composition: a line of the catalog; a composition is called by its name: (ship :service \"TEXT\" :env \"TEXT\")\n" 2)))
+  (should (equal (concione-test--receive "(cl-defun ship (&key service env) \"Ship.\")" nil)
+                 '("" "cl-defun: a line of the catalog; a function is called by its name: (ship :service \"TEXT\" :env \"TEXT\")\n" 2)))
   (should (equal (concione-test--receive "(object shop \"git+ssh://git.example/shop\")" nil)
                  '("" "object: a line of the catalog; an object is asked by its verbs: (shop/VERB :at \"BRANCH\" ...)\n" 2)))
   (should (equal (concione-test--receive "(moon :a \"b\")" nil) '("" "moon: not in the catalog\n" 2))))
@@ -676,10 +676,10 @@ is told from a flake that cannot be reached, by the same tool with the same acce
     (should (equal (nth 2 (concione-test--receive nil world nil nil `((,sinopia-effect-stdin . "  \n")))) 2))
     (should (equal (nth 2 (concione-test--receive nil world '("--moon"))) 2))))
 
-(ert-deftest concione-the-catalog-lists-the-objects-and-the-compositions ()
+(ert-deftest concione-the-catalog-lists-the-objects-and-the-functions ()
   (let ((catalog (car (concione-test--receive "(catalog)" nil))))
     (should (string-search "(object shop \"git+ssh://git.example/shop\")\n" catalog))
-    (should (string-search "(composition ship (service env) \"Ship the last commit of the branch of ENV.\")\n"
+    (should (string-search "(cl-defun ship (&key service env) \"Ship the last commit of the branch of ENV.\")\n"
                            catalog))))
 
 (ert-deftest concione-without-a-world-there-is-nothing ()
@@ -688,7 +688,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                            3)
                  '("" "" 0))))
 
-;;;; Compositions
+;;;; Functions
 
 (defconst concione-test--ship
   (append
@@ -706,7 +706,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                             . (ok "\"registry/shop:1.0\"\n"))))
   "The world in which shop is shipped to prod.")
 
-(ert-deftest concione-a-composition-binds-each-answer-into-the-next-message ()
+(ert-deftest concione-a-function-binds-each-answer-into-the-next-message ()
   (let ((at `(at . ,concione-test--rev)))
     (should (equal (concione-test--out-code
                     (concione-test--receive "(ship :service \"shop\" :env \"prod\")" concione-test--ship '("--yes")))
@@ -722,7 +722,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
     (should (equal (cdr (concione-test--last (concione-test--receive "(ship :service \"shop\" :env \"prod\")" concione-test--ship)))
                    '("shop/build changes the world: again with --yes or --confirm, or try with --dry-run\n" 2)))))
 
-(ert-deftest concione-a-dry-composition-is-its-prediction ()
+(ert-deftest concione-a-dry-function-is-its-prediction ()
   (let ((at `(at . ,concione-test--rev)))
     (should (equal (concione-test--out-code
                     (concione-test--receive "(ship :service \"shop\" :env \"prod\")" concione-test--ship
@@ -747,7 +747,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                        ;; The dry run could not see further: 3, not 0.
                        3))))
 
-(ert-deftest concione-a-verb-that-fails-ends-the-composition ()
+(ert-deftest concione-a-verb-that-fails-ends-the-function ()
   (should (equal (concione-test--last
                   (concione-test--receive "(rebuild :service \"shop\")"
                                          (concione-test--object nil "build" '(:autonomy write)
@@ -755,7 +755,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                                                                 '("--yes")))
                  '("" "shop/build: exit 1: no disk\n" 1))))
 
-(ert-deftest concione-a-composition-decides-on-the-values-and-goes-round ()
+(ert-deftest concione-a-function-decides-on-the-values-and-goes-round ()
   (let ((world (cons '(("sleep" "30") . (ok ""))
                      (concione-test--object nil "version" '(:autonomy read) '(("env=staging") . (ok "\"0.9\"\n"))))))
     (should (equal (concione-test--last (concione-test--receive "(settled :service \"shop\" :tries \"2\")" world))
@@ -826,7 +826,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                            (concione-test--step (funcall publish '(secret shop/login)) `(predicted ,to))
                            (format "%S\n" (list 'done to)))))))
 
-(ert-deftest concione-a-composition-is-called-with-its-words ()
+(ert-deftest concione-a-function-is-called-with-its-words ()
   (should (equal (concione-test--receive "(ship :service \"shop\")" nil)
                  '("" "ship: says no :env; asks :service :env\n" 2)))
   ;; Each wrong word is named, and the right form said where it can be.
@@ -852,7 +852,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                        "after shop/version: Wrong type argument: number-or-marker-p, \"1.0\"\n"
                        1))))
 
-(ert-deftest concione-the-words-after-optional-may-be-left-out ()
+(ert-deftest concione-a-word-with-a-default-may-be-left-out ()
   (should (equal (concione-test--out-code (concione-test--receive "(greet :name \"you\")" nil))
                  '("(done \"hello you\")\n" 0)))
   (should (equal (car (concione-test--receive "(greet :greeting \"ciao\" :name \"you\")" nil))
@@ -860,21 +860,34 @@ is told from a flake that cannot be reached, by the same tool with the same acce
   (should (equal (concione-test--receive "(greet :greeting \"ciao\")" nil)
                  '("" "greet: says no :name; asks :name [:greeting]\n" 2)))
   (should (equal (nth 2 (concione-test--receive "(greet :name \"a\" :name \"b\")" nil)) 2))
-  (should (string-search "(composition greet (name &optional greeting)"
+  (should (string-search "(cl-defun greet (&key name (greeting \"hello\"))"
                          (car (concione-test--receive "(catalog)" nil)))))
 
-(ert-deftest concione-a-composition-that-gives-a-value-is-done ()
+(ert-deftest concione-a-function-that-gives-a-value-is-done ()
   (should (equal (concione-test--receive "(feeder :env \"prod\")" nil)
                  '("(done \"main\")\n" "" 0))))
 
-(ert-deftest concione-a-composition-with-rest-does-not-read ()
+(ert-deftest concione-a-function-is-called-by-its-words-or-does-not-read ()
   (should (equal (cdr (seq-take (sinopia-effect-denote
-                                 (concione-receive '(:compositions "/c.el")
+                                 (concione-receive '(:functions "/c.el")
                                                    (sinopia-script-input :argv '("(catalog)")))
-                                 (list :files '(("/c.el" . "(defun all (&rest xs) xs)"))))
+                                 (list :files '(("/c.el" . "(cl-defun all (&rest xs) xs)"))))
                                 3))
-                 '("the compositions do not read: all: a message gives each word by its name, and &rest has none\n"
+                 '("the functions do not read: all: its arguments are (&key WORD... (WORD DEFAULT)...), and not (&rest xs)\n"
                    2))))
+
+(ert-deftest concione-how-a-function-is-called-is-in-how-it-is-written ()
+  "Not in its body: one that speaks to no object is called by its words too, and a `defun' helps."
+  (let ((said (lambda (functions)
+                (concione-world "(f :x \"1\")" :objects (list (concione-world-object "shop")) :functions functions))))
+    (should (equal (car (funcall said "(defun h (x) (concat x \"!\"))\n(cl-defun g (&key x (y (h x))) (list x y))\n(cl-defun f (&key x) (g :x x))"))
+                   "(done (\"1\" \"1!\"))\n"))
+    (pcase-dolist (`(,functions . ,why)
+                   '(("(defun f (x) x)" . "f: not in the catalog\n")
+                     ("(defun h (x) (pin shop x))" . "the functions do not read: h speaks to the objects: write it (cl-defun h (&key ...) ...)\n")
+                     ("(cl-defun f (&key x) x)\n(defun h (x) (f :x x))" . "the functions do not read: h speaks to the objects: write it (cl-defun h (&key ...) ...)\n")
+                     ("(cl-defun f (x) x)" . "the functions do not read: f: its arguments are (&key WORD... (WORD DEFAULT)...), and not (x)\n")))
+      (should (equal (list functions (funcall said functions)) (list functions (list "" why 2)))))))
 
 (ert-deftest concione-at-is-a-text ()
   "A value is a text or a secret: t is neither, and nothing else is looked at."
@@ -911,13 +924,13 @@ is told from a flake that cannot be reached, by the same tool with the same acce
   "The commands that concione asks for TEXT in the world of COMMANDS, in order."
   (let ((asked nil))
     (sinopia-effect--fold
-     (concione-receive '(:catalog "/catalog.eld" :compositions "/compositions.el")
+     (concione-receive '(:catalog "/catalog.eld" :functions "/functions.el")
                        (sinopia-script-input :argv (list text)))
      nil
      (lambda (_ path)
        (pcase path
          ("/catalog.eld" (sinopia-ok "((shop . \"git+ssh://git.example/shop\"))"))
-         ("/compositions.el" (sinopia-ok concione-test--compositions))
+         ("/functions.el" (sinopia-ok concione-test--functions))
          (_ (pcase (assoc path (concione-test--files commands))
               (`(,_ . ,text) (sinopia-ok text))
               (_ (sinopia-err (list 'no-file path)))))))
@@ -946,7 +959,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                      (,(concat built "/bin/verb") "version" "env=preview"))))))
 
 (ert-deftest concione-what-a-commit-says-of-itself-is-asked-once ()
-  ;; The same verb twice, of a composition called twice: built once, called twice.
+  ;; The same verb twice, of a function called twice: built once, called twice.
   (let* ((world (concione-test--object nil "version" '(:autonomy read) '(("env=staging") . (ok "\"1.0\"\n"))))
          (url "git+ssh://git.example/shop")
          (rev (concione-test--rev-of nil))
@@ -1064,7 +1077,7 @@ itself is there, every verb, and nothing of the repository is run."
                              3)
                    (list "" out 2)))
     ;; Each message it shows is one, where there are a shop and a ship.
-    (let ((context (list :objects '(("shop" . "url")) :compositions '((ship (service env) "")) :bodies '((ship wait 1))))
+    (let ((context (list :objects '(("shop" . "url")) :functions '((ship (&key service env) "" (wait 1)))))
           (start 0) (shown 0))
       (while (string-match "concione \\(?:--dry-run \\)?'\\((\\(?:[^']\\)*)\\)'" out start)
         (let ((message (car (read-from-string (match-string 1 out)))))
@@ -1078,18 +1091,18 @@ itself is there, every verb, and nothing of the repository is run."
                  '("" "shop/version: says no :at, a branch, a tag or a commit, as :at \"BRANCH\"\n" 2)))
   (should (equal (concione-test--receive "(verbs shop)" nil)
                  '("" "verbs shop: says no :at, as (verbs shop :at \"BRANCH\")\n" 2)))
-  ;; A composition with a send that says no :at is refused when its file is read, before
+  ;; A function with a send that says no :at is refused when its file is read, before
   ;; anything is done.
   (should (equal (seq-take (sinopia-effect-denote
-                            (concione-receive '(:compositions "/c.el")
+                            (concione-receive '(:functions "/c.el")
                                               (sinopia-script-input :argv '("(catalog)")))
-                            (list :files '(("/c.el" . "(defun v (s) (send s 'version :env \"x\"))"))))
+                            (list :files '(("/c.el" . "(cl-defun v (&key s) (send s 'version :env \"x\"))"))))
                            3)
-                 '("" "the compositions do not read: v: (send s 'version ...): says no :at, a branch, a tag or a commit, as :at \"BRANCH\"\n" 2))))
+                 '("" "the functions do not read: v: (send s 'version ...): says no :at, a branch, a tag or a commit, as :at \"BRANCH\"\n" 2))))
 
-(ert-deftest concione-compositions-that-do-not-read-are-a-wrong-call ()
+(ert-deftest concione-functions-that-do-not-read-are-a-wrong-call ()
   (should (equal (nth 2 (seq-take (sinopia-effect-denote
-                                   (concione-receive '(:compositions "/c.el")
+                                   (concione-receive '(:functions "/c.el")
                                                      (sinopia-script-input :argv '("(catalog)")))
                                    (list :files '(("/c.el" . "(defun broken (x)"))))
                                   3))

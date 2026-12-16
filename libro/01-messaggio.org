@@ -43,14 +43,14 @@ Un messaggio ha cinque forme, e il gateway sa sempre a chi va:
 | messaggio                                 | va a                                            |
 |-------------------------------------------+-------------------------------------------------|
 | =(OGGETTO/VERBO :at RIF :PAROLA VALORE...)= | il verbo di quell'oggetto, nel suo flake a RIF |
-| =(COMPOSIZIONE :PAROLA VALORE...)=        | una composizione (capitolo 7)                   |
+| =(FUNZIONE :PAROLA VALORE...)=            | una funzione di chi usa il gateway (capitolo 7) |
 | =(let* ((NOME VALORE)...) MESSAGGIO)=     | a chi va MESSAGGIO, che usa i nomi              |
-| =(catalog)=                               | che cosa c'è: oggetti e composizioni            |
+| =(catalog)=                               | che cosa c'è: oggetti e funzioni                |
 | =(verbs OGGETTO :at RIF)=                 | i verbi di un oggetto a RIF, e che cosa dicono di sé |
 
 RIF è un ramo, un tag o un commit, e si dice sempre: nessun ramo è dato per
 scontato. Un messaggio a un oggetto senza =:at= è sbagliato, codice 2, e il
-messaggio d'errore dice la forma giusta. Una composizione con un =send=
+messaggio d'errore dice la forma giusta. Una funzione con un =send=
 senza =:at= è rifiutata quando si legge il suo file, prima di fare
 qualunque cosa.
 
@@ -153,7 +153,7 @@ Prima che parta il primo verbo, tutti quelli che il messaggio nomina
 hanno detto che cosa chiedono: se al secondo manca una parola, il primo
 non è partito.
 
-È la stessa lingua in cui si scrivono le composizioni (capitolo 7). Un
+È la stessa lingua in cui si scrivono le funzioni (capitolo 7). Un
 messaggio ne usa la parte che non è Emacs Lisp: testi, nomi, =let*=,
 =pin= e chiamate.
 

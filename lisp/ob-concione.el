@@ -10,7 +10,7 @@
 ;; Nothing is evaluated here.  The header argument :cmdline gives the options of the call:
 ;; --dry-run.
 ;;
-;; Which objects and compositions there are is the concione's that is found: the one a flake
+;; Which objects and functions there are is the concione's that is found: the one a flake
 ;; made with `lib.concione', on the path.
 
 ;;; Code:

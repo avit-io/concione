@@ -40,8 +40,8 @@ standard. Uno per verbo, e di un tipo di stringhe.
 
 (concione-world "(publish-there :service \"shop\")"
                 :objects (list shop) :options '("--yes")
-                :compositions
-                "(defun publish-there (service)
+                :functions
+                "(cl-defun publish-there (&key service)
                    \"Enter the registry, and publish there.\"
                    (send service 'publish :at \"main\" :image \"shop:1\"
                          :access (send service 'login :at \"main\" :to \"registry.example\")))")

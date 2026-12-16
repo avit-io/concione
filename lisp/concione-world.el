@@ -6,7 +6,7 @@
 ;; The gateway speaks to the objects with nix: it asks the commit of a branch, how a verb
 ;; describes itself, and the verb.  Here those commands are answered by values: an object is
 ;; what its verbs give, and a message is tried as the gateway would send it, with nothing run.
-;; It is for the book, and for whoever writes compositions and wants to try them.
+;; It is for the book, and for whoever writes functions and wants to try them.
 ;;
 ;;   (concione-world "(shop/version :env \"staging\")"
 ;;                   :objects (list (concione-world-object
@@ -79,16 +79,16 @@ writes predicts it."
            calls)))
       verbs))))
 
-(cl-defun concione-world (text &key objects compositions options person)
+(cl-defun concione-world (text &key objects functions options person)
   "What concione gives for the messages TEXT in a world of values: (OUT ERR CODE).
-OBJECTS are made by `concione-world-object', COMPOSITIONS is the text of a file
-of compositions, OPTIONS the options of the call, as (\"--dry-run\"), and
+OBJECTS are made by `concione-world-object', FUNCTIONS is the text of a file
+of functions, OPTIONS the options of the call, as (\"--dry-run\"), and
 PERSON the lines that the person at the terminal answers, in order.
 Every branch of every object is at `concione-world-rev'; a branch is asked as
 \(pin OBJECT \"main\") would, at the same commit."
   (seq-take
    (sinopia-effect-denote
-    (concione-receive '(:catalog "/catalog.eld" :compositions "/compositions.el")
+    (concione-receive '(:catalog "/catalog.eld" :functions "/functions.el")
                       (sinopia-script-input :argv (append options (list text))))
     (list :commands
           (seq-mapcat (pcase-lambda (`(,_ ,url . ,commands))
@@ -100,7 +100,7 @@ Every branch of every object is at `concione-world-rev'; a branch is asked as
           :files `(("/catalog.eld"
                     . ,(prin1-to-string (seq-map (pcase-lambda (`(,name ,url . ,_)) (cons (intern name) url))
                                                  objects)))
-                   ("/compositions.el" . ,(or compositions ""))
+                   ("/functions.el" . ,(or functions ""))
                    ;; What each object says of itself, where it is built.
                    ,@(seq-mapcat (pcase-lambda (`(,_ ,_ . ,commands))
                                    (seq-keep (lambda (command)

@@ -90,7 +90,7 @@ chiama: codice 1. Una parola scritta senza tipo, per esempio:
 
 * Un verbo che scrive
 
-Un verbo che scrive fa i suoi cambiamenti con =concione-run=, e ciò che
+Un verbo che scrive fa i suoi cambiamenti con =concione-live=, e ciò che
 legge con =concione-ask=: è questa distinzione a rendere
 possibile il secco. Questo pubblica un'immagine, e dà dove l'ha messa.
 
@@ -104,8 +104,8 @@ possibile il secco. Questo pubblica un'immagine, e dà dove l'ha messa.
 (defun publish-plan (pairs _input)
   "Push the image of the version of PAIRS, and give where it is."
   (let ((image (concat "registry.example/shop:" (alist-get 'version pairs))))
-    (concione-run (list "docker" "push" image)
-                  (lambda (_pushed) (concione-give image)))))
+    (concione-live (list "docker" "push" image)
+                   (lambda (_pushed) (concione-give image)))))
 #+end_src
 
 #+RESULTS:
@@ -140,4 +140,4 @@ tenuto a leggere, e il tentativo è un errore suo.
 
 Un verbo non sa quali ambienti ci sono, a che cosa serve la sua risposta,
 né chi viene dopo. È ciò che non sa a tenerlo fermo: lo si può chiamare
-da una composizione, da un terminale o da Emacs, e risponde lo stesso.
+da una funzione, da un terminale o da Emacs, e risponde lo stesso.

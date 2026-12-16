@@ -27,19 +27,19 @@ si fanno. Il passo dice =predicted= invece di =answered=.
       :asks ((version string :doc "la versione")))
      (("version=1.0") . "shop:1.0"))))
 
-(defconst compositions
-  "(defun ship (service)
+(defconst functions
+  "(cl-defun ship (&key service)
      \"Build the version of staging.\"
      (send service 'build :at \"main\"
            :version (send service 'version :at \"main\" :env \"staging\")))
 
-   (defun rebuild (service)
+   (cl-defun rebuild (&key service)
      \"Build, and ask the version again.\"
      (send service 'build :at \"main\" :version \"1.0\")
      (send service 'version :at \"main\" :env \"staging\"))")
 
 (concione-world "(ship :service \"shop\")" :objects (list shop)
-                :compositions compositions :options '("--dry-run"))
+                :functions functions :options '("--dry-run"))
 #+end_src
 
 #+RESULTS:
@@ -61,7 +61,7 @@ codice 3.
 
 #+begin_src emacs-lisp
 (concione-world "(rebuild :service \"shop\")" :objects (list shop)
-                :compositions compositions :options '("--dry-run"))
+                :functions functions :options '("--dry-run"))
 #+end_src
 
 #+RESULTS:
@@ -82,7 +82,7 @@ Con =--yes= lo stesso giro risponde dove prima prevedeva; l'uscita ha
 la stessa forma.
 
 #+begin_src emacs-lisp
-(concione-world "(ship :service \"shop\")" :objects (list shop) :compositions compositions
+(concione-world "(ship :service \"shop\")" :objects (list shop) :functions functions
                 :options '("--yes"))
 #+end_src
 
@@ -102,10 +102,10 @@ Senza =--yes=, =--confirm= o =--dry-run= il giro è tenuto alla lettura
 (=sinopia-effect-reading=). Un giro di sole letture va fino in fondo e
 risponde: è una domanda. Al primo verbo che scriverebbe si ferma, prima
 di farlo, e la chiamata è sbagliata: codice 2. Non c'è da fidarsi di ciò
-che una composizione dice di sé: lo tiene Sinopia, passo per passo.
+che una funzione dice di sé: lo tiene Sinopia, passo per passo.
 
 #+begin_src emacs-lisp
-(concione-world "(ship :service \"shop\")" :objects (list shop) :compositions compositions)
+(concione-world "(ship :service \"shop\")" :objects (list shop) :functions functions)
 #+end_src
 
 #+RESULTS:

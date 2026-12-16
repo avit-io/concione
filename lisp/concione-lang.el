@@ -1,4 +1,4 @@
-;;; concione-lang.el --- One language, for a message and for a composition  -*- lexical-binding: t; -*-
+;;; concione-lang.el --- One language, for a message and for the functions it calls  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 ;; A verb is called as a function is, with its words by name; the value of a call goes where
@@ -13,11 +13,11 @@
 ;;   (pin OBJECT BRANCH)                    the commit at which BRANCH of OBJECT is now
 ;;   (wait SECONDS)
 ;;   (fail TEXT [CODE])                     the end, and why
-;;   (COMPOSITION :WORD VALUE...)           the value of a composition
+;;   (FUNCTION :WORD VALUE...)              the value of a function that is called by its words
 ;;
 ;; An object is called by its name, shop, unless a variable of that name is nearer.
 ;;
-;; A composition is Emacs Lisp where a call may stand wherever a value is made in order: in
+;; Such a function, a `cl-defun' with &key, is Emacs Lisp where a call may stand wherever a value is made in order: in
 ;; `let', `let*', `if', `cond', `and', `or', `progn' and `prog1', in the macros made of them,
 ;; and among the arguments of a function.  A call cannot stand in a `lambda' or a `while',
 ;; which Emacs runs by itself: that is said when the file is read, and not halfway.  What has
@@ -29,12 +29,12 @@
 ;; To run is to make steps (`sinopia-steps'): nothing is done here.  Who the objects are, and
 ;; what a call does, is in a SCOPE, a plist:
 ;;   :objects       their names, strings
-;;   :compositions  what is called by words, each (NAME ARGS . _)
+;;   :functions     what is called by words, each (NAME ARGS . _)
 ;;   :message       whether the language is that of a message
 ;;   :send          a function of object, verb and words, (:WORD VALUE...), that gives steps
 ;;   :pin           a function of object and branch, and
 ;;   :wait          one of seconds, that give steps too
-;;   :call          a function of a composition and its words, that gives steps
+;;   :call          one of the name of a function and its words, that gives steps
 
 ;;; Code:
 
@@ -47,7 +47,7 @@
 ;;;; What is a call
 
 (defconst concione-lang--own '(send pin wait fail)
-  "The heads of the calls that are not of an object or of a composition.")
+  "The heads of the calls that are not of an object or of a function.")
 
 (defun concione-lang--verb (head)
   "The (OBJECT VERB), strings, that the symbol HEAD names as OBJECT/VERB, or nil.
@@ -60,7 +60,7 @@ A function of Emacs with a slash in its name is that function."
 (defun concione-lang--call (scope form)
   "The call that FORM is in SCOPE, or nil.
 One of (send OBJECT VERB WORDS), (pin OBJECT BRANCH), (wait SECONDS),
-\(fail TEXT CODE), (verb OBJECT VERB WORDS), (composition NAME WORDS), or
+\(fail TEXT CODE), (verb OBJECT VERB WORDS), (called NAME WORDS), or
 \(wrong FORM), which begins as one and is not."
   (pcase form
     (`(send ,object ,verb . ,(and words (pred proper-list-p))) (list 'send object verb words))
@@ -69,7 +69,7 @@ One of (send OBJECT VERB WORDS), (pin OBJECT BRANCH), (wait SECONDS),
     ((or `(fail ,text) `(fail ,text ,code)) (list 'fail text code))
     (`(,(pred (lambda (head) (memq head concione-lang--own))) . ,_) (list 'wrong form))
     (`(,(and head (pred symbolp) (pred identity)) . ,(and words (pred proper-list-p)))
-     (if (assq head (plist-get scope :compositions)) (list 'composition head words)
+     (if (assq head (plist-get scope :functions)) (list 'called head words)
        (pcase (concione-lang--verb head)
          (`(,object ,verb) (list 'verb object verb words)))))))
 
@@ -84,7 +84,7 @@ likes, as the body of a `lambda'."
   (pcase (or (concione-lang--call scope form) form)
     (`(,(or 'send 'verb) ,object ,verb ,words)
      (cons (append (unless (stringp object) (list object verb)) (concione-lang--values words)) nil))
-    (`(composition ,_ ,words) (cons (concione-lang--values words) nil))
+    (`(called ,_ ,words) (cons (concione-lang--values words) nil))
     (`(pin ,object ,branch) (list (list object branch)))
     (`(fail ,text ,code) (list (list text code)))
     (`(wrong ,_) nil)
@@ -138,10 +138,10 @@ name that is in no source: each goes back where it is called."
 ;;;; What is wrong, before anything is run
 
 (defun concione-lang-args (args)
-  "The words that ARGS, of a composition, ask: (REQUIRED OPTIONAL)."
-  (let ((optional (memq '&optional args)))
-    (list (seq-take-while (lambda (arg) (not (eq arg '&optional))) args)
-          (cdr optional))))
+  "The words that ARGS, (&key WORD...), ask: (REQUIRED OPTIONAL).
+One written alone must be said; one written (WORD DEFAULT) may be left out."
+  (let ((words (cdr args)))
+    (list (seq-filter #'symbolp words) (seq-filter #'consp words))))
 
 (defun concione-lang--words-wrong (words)
   "Why WORDS are not (:WORD VALUE...), or nil."
@@ -158,10 +158,10 @@ name that is in no source: each goes back where it is called."
       (`(,found . ,_) (format "%S is not a word: a word is :WORD, and its value is after it" found)))))
 
 (defun concione-lang--asks (args)
-  "What a composition of ARGS asks, as it is said."
+  "What a function of ARGS asks, as it is said."
   (pcase-let ((`(,required ,optional) (concione-lang-args args)))
     (string-join (append (seq-map (lambda (arg) (format ":%s" arg)) required)
-                         (seq-map (lambda (arg) (format "[:%s]" arg)) optional))
+                         (seq-map (pcase-lambda (`(,arg . ,_)) (format "[:%s]" arg)) optional))
                  " ")))
 
 (defun concione-lang--call-wrong (scope call)
@@ -174,9 +174,9 @@ that :at is among them."
              (pcase-exhaustive head
                ('send "(send OBJECT VERB :at REF :WORD VALUE...)") ('pin "(pin OBJECT BRANCH)")
                ('wait "(wait SECONDS)") ('fail "(fail TEXT)"))))
-    (`(composition ,name ,words)
-     (let* ((args (nth 1 (assq name (plist-get scope :compositions))))
-            (asked (seq-map (lambda (arg) (intern (format ":%s" arg))) (apply #'append (concione-lang-args args)))))
+    (`(called ,name ,words)
+     (let* ((args (nth 1 (assq name (plist-get scope :functions))))
+            (asked (seq-map (lambda (arg) (intern (format ":%s" (or (car-safe arg) arg)))) (cdr args))))
        (when-let* ((why (or (concione-lang--words-wrong words)
                             (when-let* ((word (seq-find (lambda (word) (not (memq word asked)))
                                                         (seq-map #'car (seq-split words 2)))))
@@ -193,7 +193,7 @@ that :at is among them."
          (format "(send %S %S ...): %s" object verb why))))))
 
 (defun concione-lang-wrong (scope form)
-  "Why FORM, of a composition, cannot run in SCOPE; or nil.
+  "Why FORM, of a function, cannot run in SCOPE; or nil.
 The macros of FORM are expanded."
   (when (concione-lang-calls-p scope form)
     (pcase-let ((`(,in-order . ,hidden) (concione-lang--parts scope form)))
@@ -203,7 +203,7 @@ The macros of FORM are expanded."
                                  (seq-find #'special-variable-p (seq-map (lambda (one) (car (ensure-list one))) (nth 1 form))))))
             (format "%s is a variable of Emacs, and a let with a call in it cannot bind it" name))
           (when-let* ((part (seq-find (lambda (part) (concione-lang-calls-p scope part)) hidden)))
-            (format "%S is in a %s, which Emacs runs by itself: a composition goes round by calling itself"
+            (format "%S is in a %s, which Emacs runs by itself: a function goes round by calling itself"
                     (concione-lang--first-call scope part) (if (memq (car form) '(function)) 'lambda (car form))))
           (seq-some (lambda (part) (concione-lang-wrong scope part)) in-order)))))
 
@@ -239,7 +239,7 @@ NAMES are those that a `let*' around it gives."
           (cond ((not (member object (plist-get scope :objects))) (format "%s: not in the catalog" (car form)))
                 ((concione-lang--call-wrong scope call))
                 (t (funcall each (concione-lang--values words) names))))
-         ((and `(composition ,_ ,words) call)
+         ((and `(called ,_ ,words) call)
           (or (concione-lang--call-wrong scope call) (funcall each (concione-lang--values words) names)))
          (_ (if (symbolp (car form)) (format "%s: not in the catalog" (car form)) (format "%S: not a message" form))))))))
 
@@ -265,7 +265,7 @@ left out."
                  (next rest (cons (cons name (known value names)) names) (append done (asked value names)))))))
            (_
             (pcase (concione-lang--call scope form)
-              (`(composition ,_ ,words)
+              (`(called ,_ ,words)
                (seq-mapcat (lambda (value) (asked value names)) (concione-lang--values words)))
               (`(verb ,object ,verb ,words)
                (append
@@ -328,7 +328,7 @@ ENV, an alist, says the variables.  The macros of FORM are expanded."
        (funcall in-order (cl-list* (concione-lang--object scope object env) verb (concione-lang--values words))
                 (pcase-lambda (`(,object ,verb . ,values))
                   (funcall (funcall ask :send) object verb (concione-lang--said words values)))))
-      (`(composition ,name ,words)
+      (`(called ,name ,words)
        (funcall in-order (concione-lang--values words)
                 (lambda (values) (funcall (funcall ask :call) name (concione-lang--said words values)))))
       (`(pin ,object ,branch)

@@ -33,21 +33,21 @@ in
     touch $out
   '';
 
-  # A gateway made with a catalog and compositions knows them, and only them.
+  # A gateway made with a catalog and functions knows them, and only them.
   gateway = pkgs.runCommand "concione-test-gateway"
     {
       nativeBuildInputs = [
         (lib.gateway pkgs {
           catalog = pkgs.writeText "catalog.eld" ''((shop . "git+ssh://git.example/shop"))'';
-          compositions = pkgs.writeText "compositions.el" ''
-            (defun hello (name) "Say hello." (concat "hello " name))
+          functions = pkgs.writeText "functions.el" ''
+            (cl-defun hello (&key name) "Say hello." (concat "hello " name))
           '';
         })
       ];
     } ''
     export HOME=$TMPDIR
     test "$(concione '(catalog)')" = '(object shop "git+ssh://git.example/shop")
-    (composition hello (name) "Say hello.")'
+    (cl-defun hello (&key name) "Say hello.")'
     test "$(concione '(hello :name "you")')" = '(done "hello you")'
     touch $out
   '';

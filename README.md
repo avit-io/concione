@@ -11,7 +11,7 @@ concione '(catalog)'                                       # che cosa c'è
 concione '(verbs shop :at "main")'                      # i verbi di un oggetto, e che cosa dicono di sé
 concione '(shop/version :at "main" :env "staging")' # un verbo di un oggetto
 concione --dry-run '(shop/build :at "main" :version (shop/version :at "main" :env "prod"))'  # la risposta di uno nell'altro
-concione --dry-run '(ship :service "shop" :env "prod")'     # una composizione, a secco
+concione --dry-run '(ship :service "shop" :env "prod")'     # una funzione, a secco
 ```
 
 ```
@@ -31,11 +31,11 @@ volta, con esempi che si rieseguono (`libro/`, `make libro`).
 |-------------------------|-----------------------------------------------------------------|
 | il motore               | questo repository: `lisp/concione.el`                           |
 | ciò che Nix dice a Lisp | `nix/`, un file per cosa; lo legge solo `lisp/concione-self.el` |
-| la lingua               | `lisp/concione-lang.el`: una, dei messaggi e delle composizioni |
+| la lingua               | `lisp/concione-lang.el`: una, dei messaggi e delle funzioni     |
 | il protocollo dei verbi | `lisp/concione-verb.el`: `describe`, `--dry-run`, `--predict`   |
 | i blocchi Org           | `lisp/ob-concione.el`                                           |
 | gli oggetti             | un catalogo, `((shop . "git+ssh://…/shop"))`, di chi lo usa     |
-| le composizioni         | un file di `defun`, di chi lo usa                               |
+| le funzioni             | un file di `cl-defun`, di chi lo usa                            |
 | i verbi                 | in ogni repository, con `lib.object`                            |
 
 ## Che cosa esce
@@ -56,12 +56,12 @@ per ultimo `(done VALORE)`. Chi fallisce non dà niente: lo dicono il codice e i
 ```nix
 concione.lib.gateway pkgs {
   catalog = ./catalog.eld;
-  compositions = ./compositions.el;
-  loadPath = [ ./lisp ];          # ciò che le composizioni richiedono
+  functions = ./functions.el;
+  loadPath = [ ./lisp ];          # ciò che le funzioni richiedono
 }
 ```
 
-dà un pacchetto con `bin/concione`, che risponde con quegli oggetti e quelle composizioni e
+dà un pacchetto con `bin/concione`, che risponde con quegli oggetti e quelle funzioni e
 con nient'altro. Un repository risponde con `lib.object`.
 
 ## Nix e Lisp
@@ -73,7 +73,7 @@ cosa vogliono dire sta in Lisp. Da Nix a Lisp passa un valore solo, e lo legge u
 | chi            | che cosa gli dice Nix                               | come             |
 |----------------|-----------------------------------------------------|------------------|
 | un repository  | dove sta il suo sorgente, e a che commit            | `CONCIONE_SELF`  |
-| un gateway     | dove stanno il suo catalogo e le sue composizioni   | `CONCIONE_HAS`   |
+| un gateway     | dove stanno il suo catalogo e le sue funzioni       | `CONCIONE_HAS`   |
 
 A Nix il gateway fa due domande, e per un repository a un commit una volta sola:
 
@@ -121,13 +121,13 @@ costruisce, e di ciò che è costruito si legge che cosa dice di sé e si chiama
 con `--dry-run`: legge come sempre, e se non è ciò che dice, dice che cosa cambierebbe invece
 di cambiarlo.
 
-## Le composizioni
+## Le funzioni
 
-Una composizione è un `defun` del file delle composizioni, scritto nella lingua dei messaggi: un
-verbo si chiama come una funzione, e la sua risposta va dove va un valore.
+Ciò che si rifà ha un nome: una `cl-defun` con `&key`, scritta nella lingua dei messaggi. Un verbo
+si chiama come una funzione, e la sua risposta va dove va un valore.
 
 ```elisp
-(defun release (service env)
+(cl-defun release (&key service env)
   "Porta in ENV l'ultimo commit di SERVICE."
   (let* ((at      (pin service "main"))
          (version (send service 'version :at at :env env)))
@@ -137,13 +137,13 @@ verbo si chiama come una funzione, e la sua risposta va dove va un valore.
 ```
 
 `(shop/version :at …)` chiama un verbo di un oggetto che si sa; `send` quello di un oggetto che è
-un parametro. Con `pin`, `wait`, `fail` e le altre composizioni, chiamate con le loro parole, è
+un parametro. Con `pin`, `wait`, `fail` e le altre funzioni, chiamate con le loro parole, è
 tutto ciò che parla agli oggetti; il resto è Emacs Lisp. Una chiamata non sta in un `lambda` o in
 un `while`: il file è guardato quando si legge, e lo dice prima di fare qualunque cosa.
 
-Le parole dopo `&optional` si possono omettere e valgono `nil`; `&rest` non ha nomi, e un
-messaggio dà ogni parola per nome. Ciò che il file richiede dal `loadPath` sono funzioni che
-aiutano, come `shop-lib-last`: a parlare agli oggetti sono i `defun` di quel file.
+Una parola scritta da sola va detta; una scritta `(env "staging")` si può omettere, e vale quello. Un
+`defun`, di quel file o del `loadPath` come `shop-lib-last`, aiuta: non parla agli oggetti, e un messaggio
+non lo chiama. Come si chiama una funzione lo dice com'è scritta, non che cosa fa.
 
 ## Le prove
 

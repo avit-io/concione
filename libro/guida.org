@@ -48,8 +48,8 @@ Si prova senza nix, con =concione-verb-try=:
 
 * Un verbo che cambia qualcosa
 
-=:autonomy write=, e ogni cambiamento con =concione-run= (o =concione-live=,
-se chi guarda deve vederlo mentre va); ciò che legge con =concione-ask=. Si prova con =--predict=: deve raccontare
+=:autonomy write=, e ogni cambiamento con =concione-live=, che chi guarda
+vede mentre va; ciò che legge con =concione-ask=. Si prova con =--predict=: deve raccontare
 =would ...= e dare lo stesso valore che darebbe davvero (capitoli 2 e 5).
 Un verbo che legge soltanto dice =read=, e allora non può scrivere.
 
@@ -68,7 +68,7 @@ concione --dry-run '(let* ((at (pin shop "main")))
                       (shop/build :at at :version (shop/version :at at :env "prod")))'
 #+end_src
 
-Se si rifà, lo stesso testo va in un =defun= del file delle composizioni
+Se si rifà, lo stesso testo va in una =cl-defun= del file delle funzioni
 di chi usa il motore (capitolo 7). Si prova con =concione-world=, prima di
 metterla in un flake (capitolo 9):
 
@@ -81,8 +81,8 @@ metterla in un flake (capitolo 9):
                     :asks ((env string :doc "l'ambiente")))
                    (("env=staging") . "1.0")
                    (("env=prod") . "0.9"))))
- :compositions
- "(defun both (service)
+ :functions
+ "(cl-defun both (&key service)
     \"The versions of staging and prod.\"
     (let ((at (pin service \"main\")))
       (list (send service 'version :at at :env \"staging\")

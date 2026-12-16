@@ -116,13 +116,10 @@ A secret is given as its text, which who calls takes again as a secret."
 See the vocabulary above for K and ON-FAILURE."
   (list (sinopia-effect-ask argv (concione-verb--answer argv k on-failure))))
 
-(defun concione-run (argv k &optional on-failure)
-  "The plan that runs ARGV, a command that changes the world, then K.
-Dry it is said and not run; predicted, K has the empty answer."
-  (list (sinopia-effect-run argv (concione-verb--answer argv k on-failure))))
-
 (defun concione-live (argv k &optional on-failure)
-  "As `concione-run', and what ARGV prints is the story too, as it comes."
+  "The plan that runs ARGV, a command that changes the world, then K.
+What ARGV prints is the story, as it comes.  Dry it is said and not run;
+predicted, K has the empty answer."
   (list (sinopia-effect-live argv (concione-verb--answer argv k on-failure))))
 
 (defun concione-read (path k &optional on-failure)
@@ -167,7 +164,7 @@ INPUT is the second argument of the function of a verb."
 
 (defconst concione-verb-vocabulary
   '((concione-verb-main 1 . 2) (concione-give 1 . 1) (concione-fail 1 . 2) (concione-say 1 . 1)
-    (concione-ask 2 . 3) (concione-run 2 . 3) (concione-live 2 . 3) (concione-read 2 . 3)
+    (concione-ask 2 . 3) (concione-live 2 . 3) (concione-read 2 . 3)
     (concione-write 2 . 2) (concione-input 2 . 2) (concione-told 2 . 2) (concione-name 1 . 1)
     (concione-env 2 . 2) (concione-get 2 . 2) (concione-self 1 . 1)
     (concione-why 1 . 1) (concione-verb-try 3 . 6) (concione-verb-files 3 . 6)

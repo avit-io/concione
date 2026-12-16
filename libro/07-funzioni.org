@@ -1,14 +1,14 @@
-#+title: Le composizioni
+#+title: Le funzioni
 #+property: header-args:emacs-lisp :results value verbatim :lexical yes
 
-* Un defun
+* Un nome a ciò che si rifà
 
-Una composizione è un =defun= del file delle composizioni che parla agli
-oggetti. È scritta nella lingua dei messaggi (capitolo 1): un verbo si
-chiama come una funzione, e la sua risposta va dove va un valore.
+Un messaggio che ne contiene un altro è già tutto ciò che serve per
+legare due verbi (capitolo 1). Se si rifà, gli si dà un nome: una
+=cl-defun= con =&key=, scritta nella stessa lingua.
 
 #+begin_src emacs-lisp :eval no
-(defun ship (service env)
+(cl-defun ship (&key service env)
   "Bring to ENV the last commit of its branch."
   (let* ((at      (pin service env))
          (version (send service 'version :at at :env env))
@@ -23,32 +23,43 @@ Ciò che parla agli oggetti sono le chiamate:
 | =(OGGETTO/VERBO :at RIF :PAROLA VALORE...)= | la risposta del verbo a RIF     |
 | =(send OGGETTO VERBO :at RIF :PAROLA VALORE...)= | lo stesso, quando l'oggetto è un parametro |
 | =(pin OGGETTO RAMO)=             | il commit a cui è ora il ramo              |
-| =(COMPOSIZIONE :PAROLA VALORE...)= | il valore di un'altra composizione       |
+| =(FUNZIONE :PAROLA VALORE...)=   | il valore di un'altra funzione             |
 | =(wait SECONDI)=                 | niente: aspetta; a secco non aspetta       |
 | =(fail TESTO)=                   | niente: il giro finisce lì, e dice perché  |
 
 Il resto è Emacs Lisp. Una chiamata sta dovunque un valore si fa in
 ordine: in un =let*=, in un =if=, un =cond= o un =pcase=, fra gli
-argomenti di una funzione. Un ciclo è una composizione che richiama sé
+argomenti di una funzione. Un ciclo è una funzione che richiama sé
 stessa.
 
 Non sta in un =lambda= o in un =while=, che Emacs fa girare per conto
 suo. Il file è guardato tutto quando si legge: una chiamata lì, una senza
-=:at=, o una parola che l'altra composizione non chiede, sono dette prima
+=:at=, o una parola che l'altra funzione non chiede, sono dette prima
 di fare qualunque cosa, e non a metà giro.
 
 #+begin_src emacs-lisp
-(concione-world "(catalog)" :compositions
-                "(defun versions (envs)
+(concione-world "(catalog)" :functions
+                "(cl-defun versions (&key envs)
                    (mapcar (lambda (env) (shop/version :at \"main\" :env env)) envs))")
 #+end_src
 
 #+RESULTS:
-: ("" "the compositions do not read: versions: (shop/version :at \"main\" :env env) is in a lambda, which Emacs runs by itself: a composition goes round by calling itself
+: ("" "the functions do not read: versions: (shop/version :at \"main\" :env env) is in a lambda, which Emacs runs by itself: a function goes round by calling itself
 : " 2)
 
-Un =defun= che non parla a nessun oggetto è una funzione, e una
-composizione la chiama come ogni funzione: =(branch-of env)=.
+Un =defun= è una funzione di Emacs e aiuta le altre, chiamata come
+sempre: =(branch-of env)=. Non parla agli oggetti, e un messaggio non la
+chiama. Così come si chiama una funzione lo dice com'è scritta, e non che
+cosa fa il suo corpo.
+
+#+begin_src emacs-lisp
+(concione-world "(catalog)" :functions
+                "(defun last-of (service) (pin service \"main\"))")
+#+end_src
+
+#+RESULTS:
+: ("" "the functions do not read: last-of speaks to the objects: write it (cl-defun last-of (&key ...) ...)
+: " 2)
 
 * Un giro intero
 
@@ -63,18 +74,18 @@ composizione la chiama come ogni funzione: =(branch-of env)=.
       :asks ((version string :doc "la versione")))
      (("version=1.0") . "shop:1.0"))))
 
-(defconst compositions
-  "(defun ship (service env)
+(defconst functions
+  "(cl-defun ship (&key service env)
      \"Build what ENV wants.\"
      (let ((at (pin service \"main\")))
        (send service 'build :at at :version (send service 'version :at at :env env))))
 
-   (defun greet (name &optional greeting)
+   (cl-defun greet (&key name (greeting \"hello\"))
      \"Greet NAME, with GREETING or hello.\"
-     (concat (or greeting \"hello\") \" \" name))")
+     (concat greeting \" \" name))")
 
 (concione-world "(ship :service \"shop\" :env \"prod\")"
-                :objects (list shop) :compositions compositions :options '("--yes"))
+                :objects (list shop) :functions functions :options '("--yes"))
 #+end_src
 
 #+RESULTS:
@@ -90,7 +101,7 @@ composizione la chiama come ogni funzione: =(branch-of env)=.
 └─ done \"shop:1.0\"
 " 0)
 #+end_example
-Se un passo che cambia il mondo si fa non lo dice la composizione: lo
+Se un passo che cambia il mondo si fa non lo dice la funzione: lo
 dice chi chiama. Senza =--yes= il giro si ferma prima di costruire
 (capitolo 5). Con =--confirm= chiede, a ogni passo che cambia il mondo,
 a chi è al terminale: il passo vero, con il suo commit. Un no ferma il
@@ -98,7 +109,7 @@ giro, codice 2.
 
 #+begin_src emacs-lisp
 (concione-world "(ship :service \"shop\" :env \"prod\")"
-                :objects (list shop) :compositions compositions
+                :objects (list shop) :functions functions
                 :options '("--confirm") :person '("n"))
 #+end_src
 
@@ -113,12 +124,13 @@ giro, codice 2.
 
 * Le parole
 
-Le parole dopo =&optional= si possono omettere, e valgono =nil=. Una
-parola che la composizione non chiede, una che manca o una detta due volte
+Una parola scritta da sola va detta: Emacs la farebbe valere =nil=, e un
+ambiente dimenticato passerebbe in silenzio. Una scritta
+=(greeting "hello")= si può omettere, e vale quello. Una parola che la funzione non chiede, una che manca o una detta due volte
 è un messaggio sbagliato, e l'errore dice quali chiede.
 
 #+begin_src emacs-lisp
-(seq-map (lambda (text) (concione-world text :compositions compositions))
+(seq-map (lambda (text) (concione-world text :functions functions))
          '("(greet :name \"shop\")"
            "(greet :name \"shop\" :greeting \"ciao\")"
            "(greet :moon \"full\")"))
@@ -132,7 +144,7 @@ parola che la composizione non chiede, una che manca o una detta due volte
 
 * Dove stanno
 
-Le composizioni sono codice, e il loro file è fidato come uno script.
+Le funzioni sono codice, e il loro file è fidato come uno script.
 Chi lo scrive è chi usa il motore (capitolo 9): il motore non ne ha
 nessuna. Ciò che il file richiede con =require= sono funzioni che
-aiutano: a parlare agli oggetti sono i =defun= di quel file.
+aiutano: a parlare agli oggetti sono le =cl-defun= di quel file.
