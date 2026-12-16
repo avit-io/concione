@@ -17,11 +17,10 @@
 ;;
 ;; An object is called by its name, shop, unless a variable of that name is nearer.
 ;;
-;; Such a function, a `cl-defun' with &key, is Emacs Lisp where a call may stand wherever a value is made in order: in
-;; `let', `let*', `if', `cond', `and', `or', `progn' and `prog1', in the macros made of them,
-;; and among the arguments of a function.  A call cannot stand in a `lambda' or a `while',
-;; which Emacs runs by itself: that is said when the file is read, and not halfway.  What has
-;; no call in it is given to Emacs as it is.
+;; Such a function, a `cl-defun' with &key, is Emacs Lisp, and Emacs runs it, in a thread of
+;; its own: at a call it stops, and goes on when the value comes.  So a call may stand
+;; wherever a form is evaluated, in a `mapcar' and a `while' too.  Each is looked at when the
+;; file is read: one that is not written right is said then, and not halfway.
 ;;
 ;; A message is less: texts, calls, `let*' and its names.  It is read, and never given to
 ;; Emacs.
@@ -30,7 +29,6 @@
 ;; what a call does, is in a SCOPE, a plist:
 ;;   :objects       their names, strings
 ;;   :functions     what is called by words, each (NAME ARGS . _)
-;;   :message       whether the language is that of a message
 ;;   :send          a function of object, verb and words, (:WORD VALUE...), that gives steps
 ;;   :pin           a function of object and branch, and
 ;;   :wait          one of seconds, that give steps too
@@ -41,7 +39,6 @@
 (require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
-(require 'macroexp)
 (require 'sinopia-steps)
 
 ;;;; What is a call
@@ -77,63 +74,30 @@ One of (send OBJECT VERB WORDS), (pin OBJECT BRANCH), (wait SECONDS),
   "The values of WORDS, (:WORD VALUE...)."
   (seq-map #'cadr (seq-split words 2)))
 
-(defun concione-lang--parts (scope form)
-  "The forms that FORM evaluates in SCOPE: (IN-ORDER . HIDDEN).
-The macros of FORM are expanded.  HIDDEN are those that Emacs evaluates when it
-likes, as the body of a `lambda'."
-  (pcase (or (concione-lang--call scope form) form)
-    (`(,(or 'send 'verb) ,object ,verb ,words)
-     (cons (append (unless (stringp object) (list object verb)) (concione-lang--values words)) nil))
-    (`(called ,_ ,words) (cons (concione-lang--values words) nil))
-    (`(pin ,object ,branch) (list (list object branch)))
-    (`(fail ,text ,code) (list (list text code)))
-    (`(wrong ,_) nil)
-    ((pred atom) nil)
-    (`(quote . ,_) nil)
-    (`(function (lambda ,_ . ,body)) (cons nil body))
-    (`(function . ,_) nil)
-    (`(,(or 'let 'let*) ,bindings . ,body)
-     (list (append (seq-map (lambda (binding) (car (cdr-safe binding))) bindings) body)))
-    (`(cond . ,clauses) (list (apply #'append clauses)))
-    (`(,(or 'if 'and 'or 'progn 'prog1) . ,forms) (list forms))
-    ;; Any other form that is not a function has an order of its own.
-    ((and `(,head . ,forms) (guard (or (not (symbolp head)) (special-form-p head))))
-     (cons nil (seq-filter #'consp forms)))
-    (`(,_ . ,arguments) (list (if (proper-list-p arguments) arguments nil)))))
+(defun concione-lang--verbs (form)
+  "The symbols of FORM that name a verb, as OBJECT/VERB."
+  (seq-filter (lambda (atom) (and atom (concione-lang--verb atom))) (flatten-tree form)))
 
-(defun concione-lang-calls-p (scope form)
-  "Whether FORM, with its macros expanded, has a call of SCOPE in it."
-  (or (concione-lang--call scope form)
-      (pcase-let ((`(,in-order . ,hidden) (concione-lang--parts scope form)))
-        (seq-some (lambda (part) (concione-lang-calls-p scope part)) (append in-order hidden)))))
-
-(defun concione-lang--in-place (form bodies)
-  "FORM with each call of one of BODIES as a `let' of its body.
-BODIES are (NAME ARGS . BODY), each."
-  (pcase form
-    ((or (pred atom) `(quote . ,_)) form)
-    ((and `(funcall ,name . ,arguments) (let `(,_ ,args . ,body) (assq name bodies)))
-     `(let ,(seq-mapn #'list args (concione-lang--in-place arguments bodies)) ,@body))
-    (`(,first . ,rest)
-     (cons (concione-lang--in-place first bodies) (concione-lang--in-place rest bodies)))))
-
-(defun concione-lang-expand (form)
-  "FORM with its macros expanded, as the other functions of the language want it.
-`pcase' makes a `lambda' of a body that it reaches by more than one way, under a
-name that is in no source: each goes back where it is called."
-  (named-let expand ((form (macroexpand-all form)))
-    (pcase form
-      ((or (pred atom) `(quote . ,_)) form)
-      (`(,(and head (or 'let 'let*)) ,(and bindings (pred proper-list-p)) . ,body)
-       (let* ((made (seq-filter (lambda (binding)
-                                  (pcase binding
-                                    (`(,(and name (pred symbolp)) (function (lambda . ,_)))
-                                     (not (eq name (intern-soft (symbol-name name)))))))
-                                bindings))
-              (bodies (seq-map (pcase-lambda (`(,name (,_ (,_ ,args . ,body)))) `(,name ,args ,@(expand body))) made)))
-         `(,head ,(expand (seq-difference bindings made #'eq))
-                 ,@(concione-lang--in-place (expand body) bodies))))
-      (`(,first . ,rest) (cons (expand first) (expand rest))))))
+(defun concione-lang-read (scope form)
+  "FORM, of a function of SCOPE, as Emacs runs it: (FORM . SPEAKS).
+Each call is a macro, that becomes `concione-lang--ask'; SPEAKS is whether
+there is one.  A call that is not written right is an error."
+  (let* ((speaks nil)
+         (asks (lambda (head)
+                 (lambda (&rest rest)
+                   (let ((call (concione-lang--call scope (cons head rest))))
+                     (when-let* ((why (concione-lang--call-wrong scope call))) (error "%s" why))
+                     (setq speaks t)
+                     (pcase call
+                       (`(called ,name ,words) `(concione-lang--ask :call ',name (list ,@words)))
+                       (`(,(or 'verb 'send) ,object ,verb ,words)
+                        `(concione-lang--ask :send ,object ,verb (list ,@words)))
+                       (`(fail . ,rest) `(throw 'concione-lang--end (list 'fail ,@rest)))
+                       (`(,what . ,rest) `(concione-lang--ask ,(intern (format ":%s" what)) ,@rest)))))))
+         (heads (append concione-lang--own (seq-map #'car (plist-get scope :functions))
+                        (concione-lang--verbs form)))
+         (form (macroexpand-all form (seq-map (lambda (head) (cons head (funcall asks head))) heads))))
+    (cons form speaks)))
 
 ;;;; What is wrong, before anything is run
 
@@ -157,7 +121,7 @@ One written alone must be said; one written (WORD DEFAULT) may be left out."
              (t (next (cdr after) (cons word seen)))))
       (`(,found . ,_) (format "%S is not a word: a word is :WORD, and its value is after it" found)))))
 
-(defun concione-lang--asks (args)
+(defun concione-lang--words (args)
   "What a function of ARGS asks, as it is said."
   (pcase-let ((`(,required ,optional) (concione-lang-args args)))
     (string-join (append (seq-map (lambda (arg) (format ":%s" arg)) required)
@@ -184,34 +148,13 @@ that :at is among them."
                             (when-let* ((arg (seq-find (lambda (arg) (not (plist-member words (intern (format ":%s" arg)))))
                                                        (car (concione-lang-args args)))))
                               (format "says no :%s" arg)))))
-         (format "%s: %s; asks %s" name why (concione-lang--asks args)))))
+         (format "%s: %s; asks %s" name why (concione-lang--words args)))))
     (`(,(or 'verb 'send) ,object ,verb ,words)
      (when-let* ((why (or (concione-lang--words-wrong words)
                           (unless (plist-member words :at)
                             "says no :at, a branch, a tag or a commit, as :at \"BRANCH\""))))
        (if (eq (car call) 'verb) (format "%s/%s: %s" object verb why)
          (format "(send %S %S ...): %s" object verb why))))))
-
-(defun concione-lang-wrong (scope form)
-  "Why FORM, of a function, cannot run in SCOPE; or nil.
-The macros of FORM are expanded."
-  (when (concione-lang-calls-p scope form)
-    (pcase-let ((`(,in-order . ,hidden) (concione-lang--parts scope form)))
-      (or (concione-lang--call-wrong scope (concione-lang--call scope form))
-          ;; Its value would be seen here and not by Emacs, which has it as dynamic.
-          (when-let* ((name (and (memq (car-safe form) '(let let*))
-                                 (seq-find #'special-variable-p (seq-map (lambda (one) (car (ensure-list one))) (nth 1 form))))))
-            (format "%s is a variable of Emacs, and a let with a call in it cannot bind it" name))
-          (when-let* ((part (seq-find (lambda (part) (concione-lang-calls-p scope part)) hidden)))
-            (format "%S is in a %s, which Emacs runs by itself: a function goes round by calling itself"
-                    (concione-lang--first-call scope part) (if (memq (car form) '(function)) 'lambda (car form))))
-          (seq-some (lambda (part) (concione-lang-wrong scope part)) in-order)))))
-
-(defun concione-lang--first-call (scope form)
-  "The first call of SCOPE in FORM."
-  (if (concione-lang--call scope form) form
-    (pcase-let ((`(,in-order . ,hidden) (concione-lang--parts scope form)))
-      (seq-some (lambda (part) (concione-lang--first-call scope part)) (append in-order hidden)))))
 
 (defun concione-lang-message-wrong (scope form &optional names)
   "Why FORM is not of the language of the messages in SCOPE, or nil.
@@ -281,98 +224,76 @@ left out."
 
 ;;;; To run
 
-(defun concione-lang--value (scope form env)
-  "The value of FORM, which has no call of SCOPE in it.
-ENV says the variables."
-  (if (plist-get scope :message)
-      (pcase form
-        ((pred stringp) form)
-        ((guard (assq form env)) (alist-get form env))
-        (_ (error "%S: not a value" form)))
-    ;; The `t' at the end: the variables are lexical, also when there is none.
-    (eval form (append env '(t)))))
+(defvar concione-lang--asks nil
+  "How the function that runs in this thread asks for the steps of a call.")
 
-(defun concione-lang--object (scope form env)
-  "The object that FORM says in SCOPE, where ENV says the variables."
-  (if (and (symbolp form) (not (assq form env)) (member (symbol-name form) (plist-get scope :objects)))
-      `',form
-    form))
+(defun concione-lang--ask (what &rest arguments)
+  "The value of the call WHAT of ARGUMENTS: the function waits here for it."
+  (funcall concione-lang--asks what arguments))
 
-(defun concione-lang--in-order (scope forms env function)
-  "The steps of FORMS in SCOPE and ENV, in order, then those of FUNCTION.
-It takes the list of their values."
-  (named-let next ((forms forms) (values nil))
-    (if (null forms)
-        (funcall function (reverse values))
-      (sinopia-steps-use (concione-lang-steps scope (car forms) env)
-                         (lambda (value) (next (cdr forms) (cons value values)))))))
-
-(defun concione-lang--said (words values)
-  "WORDS, (:WORD FORM...), with VALUES in the place of their forms."
-  (apply #'append (seq-mapn (lambda (word value) (list (car word) value)) (seq-split words 2) values)))
-
-(defun concione-lang-steps (scope form env)
-  "The steps that give the value of FORM in SCOPE.
-ENV, an alist, says the variables.  The macros of FORM are expanded."
-  (let ((run (lambda (form) (concione-lang-steps scope form env)))
-        (in-order (lambda (forms function) (concione-lang--in-order scope forms env function)))
-        (ask (lambda (what) (plist-get scope what))))
-    (pcase (or (concione-lang--call scope form) form)
-      ;; Nothing is evaluated before its turn: an error is of the step it is in.
-      ((guard (not (concione-lang-calls-p scope form)))
-       (lambda (k) (funcall k (concione-lang--value scope form env))))
-      (`(verb ,object ,verb ,words)
-       (funcall in-order (concione-lang--values words)
-                (lambda (values) (funcall (funcall ask :send) object verb (concione-lang--said words values)))))
-      (`(send ,object ,verb ,words)
-       (funcall in-order (cl-list* (concione-lang--object scope object env) verb (concione-lang--values words))
-                (pcase-lambda (`(,object ,verb . ,values))
-                  (funcall (funcall ask :send) object verb (concione-lang--said words values)))))
-      (`(called ,name ,words)
-       (funcall in-order (concione-lang--values words)
-                (lambda (values) (funcall (funcall ask :call) name (concione-lang--said words values)))))
-      (`(pin ,object ,branch)
-       (if (plist-get scope :message)
-           (sinopia-steps-use (funcall run branch) (lambda (branch) (funcall (funcall ask :pin) object branch)))
-         (funcall in-order (list (concione-lang--object scope object env) branch)
-                  (lambda (values) (apply (funcall ask :pin) values)))))
-      (`(wait ,seconds) (funcall in-order (list seconds) (lambda (values) (funcall (funcall ask :wait) (car values)))))
-      (`(fail ,text ,code) (funcall in-order (list text code) (lambda (values) (apply #'sinopia-steps-fail values))))
-      (`(let* ,bindings . ,body)
-       (named-let next ((bindings bindings) (env env))
-         (if (null bindings)
-             (concione-lang-steps scope (macroexp-progn body) env)
-           (pcase-let ((`(,name ,value) (ensure-list (car bindings))))
-             (sinopia-steps-use (concione-lang-steps scope value env)
-                                (lambda (value) (next (cdr bindings) (cons (cons name value) env))))))))
-      (`(let ,bindings . ,body)
-       (let ((bindings (seq-map #'ensure-list bindings)))
-         (funcall in-order (seq-map #'cadr bindings)
-                  (lambda (values)
-                    (concione-lang-steps scope (macroexp-progn body)
-                                         (append (seq-mapn (lambda (binding value) (cons (car binding) value)) bindings values)
-                                                 env))))))
-      ;; The last form is in the tail: each round of a loop would nest one more, else.
-      (`(progn ,last) (funcall run last))
-      (`(progn ,first . ,rest) (sinopia-steps-use (funcall run first) (lambda (_) (funcall run (macroexp-progn rest)))))
-      (`(prog1 . ,forms) (funcall in-order forms (lambda (values) (sinopia-steps-done (car values)))))
-      (`(if ,condition ,then . ,else)
-       (sinopia-steps-use (funcall run condition)
-                          (lambda (value) (funcall run (if value then (macroexp-progn else))))))
-      (`(cond (,condition . ,body) . ,rest)
-       (sinopia-steps-use (funcall run condition)
+(defun concione-lang-run (scope form env)
+  "The steps of FORM, as `concione-lang-read' gives it, in SCOPE and ENV.
+A thread runs it, and waits at each call.  The two take turns: what it says is
+in SAID, what it is answered in ANSWER, a list of the value.
+shortcut: if the steps of a call end the plan, its thread waits until Emacs
+exits; end it when the gateway lives in an Emacs that stays open."
+  (lambda (k)
+    (let* ((mutex (make-mutex)) (turn (make-condition-variable mutex))
+           (said nil) (answer nil) (next nil)
+           ;; An object is a variable with its name, and one that is nearer hides it.
+           (env (append env (seq-map (lambda (name) (cons (intern name) (intern name))) (plist-get scope :objects))
+                        ;; The variables are lexical, also when there is none.
+                        '(t)))
+           (ask (lambda (what arguments)
+                  (with-mutex mutex
+                    (setq answer nil said (list 'ask what arguments))
+                    (condition-notify turn t)
+                    (while (null answer) (condition-wait turn))
+                    (car answer)))))
+      (setq next
+            (lambda ()
+              (with-mutex mutex (while (null said) (condition-wait turn)))
+              (pcase-exhaustive (prog1 said (setq said nil))
+                (`(done ,value) (funcall k value))
+                (`(error ,why) (signal (car why) (cdr why)))
+                (`(fail . ,why) (funcall (apply #'sinopia-steps-fail why) k))
+                (`(ask ,what ,arguments)
+                 (funcall (apply (plist-get scope what) arguments)
                           (lambda (value)
-                            (cond ((not value) (funcall run (if rest `(cond ,@rest) nil)))
-                                  (body (funcall run (macroexp-progn body)))
-                                  (t (sinopia-steps-done value))))))
-      (`(and ,first . ,rest)
-       (sinopia-steps-use (funcall run first)
-                          (lambda (value) (if (and value rest) (funcall run `(and ,@rest)) (sinopia-steps-done value)))))
-      (`(or ,first . ,rest)
-       (sinopia-steps-use (funcall run first)
-                          (lambda (value) (if (or value (null rest)) (sinopia-steps-done value) (funcall run `(or ,@rest))))))
-      (`(,function . ,arguments)
-       (funcall in-order arguments (lambda (values) (lambda (k) (funcall k (apply function values)))))))))
+                            (with-mutex mutex (setq answer (list value)) (condition-notify turn t))
+                            (funcall next)))))))
+      (make-thread (lambda ()
+                     (let* ((concione-lang--asks ask)
+                            (end (catch 'concione-lang--end
+                                   (condition-case why (list 'done (eval form env))
+                                     (error (list 'error why))))))
+                       (with-mutex mutex (setq said end) (condition-notify turn t)))))
+      (funcall next))))
+
+(defun concione-lang-steps (scope form names)
+  "The steps that give the value of FORM, a message of SCOPE.
+NAMES, an alist, are those of the `let*' around it."
+  (let ((words (lambda (words function)
+                 (named-let next ((words words) (said nil))
+                   (if (null words) (funcall function (reverse said))
+                     (sinopia-steps-use (concione-lang-steps scope (cadr words) names)
+                                        (lambda (value) (next (cddr words) (cl-list* value (car words) said)))))))))
+    (pcase (concione-lang--call scope form)
+      ((guard (atom form)) (sinopia-steps-done (if (stringp form) form (alist-get form names))))
+      ((guard (eq (car form) 'let*))
+       (named-let next ((bindings (nth 1 form)) (names names))
+         (if (null bindings)
+             (named-let each ((body (cddr form)))
+               (let ((steps (concione-lang-steps scope (car body) names)))
+                 (if (cdr body) (sinopia-steps-use steps (lambda (_) (each (cdr body)))) steps)))
+           (sinopia-steps-use (concione-lang-steps scope (cadar bindings) names)
+                              (lambda (value) (next (cdr bindings) (cons (cons (caar bindings) value) names)))))))
+      (`(verb ,object ,verb ,given)
+       (funcall words given (lambda (said) (funcall (plist-get scope :send) object verb said))))
+      (`(called ,name ,given) (funcall words given (lambda (said) (funcall (plist-get scope :call) name said))))
+      (`(pin ,object ,branch)
+       (sinopia-steps-use (concione-lang-steps scope branch names)
+                          (lambda (branch) (funcall (plist-get scope :pin) object branch)))))))
 
 (provide 'concione-lang)
 ;;; concione-lang.el ends here

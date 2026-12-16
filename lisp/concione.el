@@ -586,8 +586,8 @@ says of itself was written as it was built, closed off from the world."
 ;;
 ;; It is called by its words, by a message and by another one alike, (ship :service "shop"),
 ;; and called by a message its value is said last: (done VALUE).  A word written alone must be
-;; said, where Emacs would take nil; one written (WORD DEFAULT) may be left out.  A loop is a
-;; function that calls itself.  Whether a step that changes the world is made is not the
+;; said, where Emacs would take nil; one written (WORD DEFAULT) may be left out.  A long loop is
+;; a `while': one that calls itself is as deep as its rounds.  Whether a step that changes the world is made is not the
 ;; function's to say: the call says it, with --yes or --confirm.
 ;;
 ;; A `defun' is a function of Emacs, as (branch env): it helps the others, speaks to no object,
@@ -611,7 +611,6 @@ It is of a message if MESSAGE, or of a function of the file."
   (let ((context (if message (append '(:direct t) context) context)))
     (list :objects (seq-map #'car (plist-get context :objects))
           :functions (plist-get context :functions)
-          :message message
           :send (apply-partially #'concione-send context)
           :pin (apply-partially #'concione-pin context)
           :wait (apply-partially #'concione-wait context)
@@ -648,14 +647,13 @@ Each is checked before anything is done."
        (dolist (form (seq-remove mine forms))
          (pcase form
            (`(defun ,name ,_ . ,body)
-            (when (concione-lang-calls-p scope (concione-lang-expand (macroexp-progn body)))
+            (when (cdr (concione-lang-read scope (macroexp-progn body)))
               (error "%s speaks to the objects: write it (cl-defun %s (&key ...) ...)" name name))))
          (eval form t))
        (list :functions
              (seq-map (pcase-lambda (`(,name ,args ,doc ,body))
-                        (let ((body (concione-lang-expand body)))
-                          (when-let* ((why (concione-lang-wrong scope body))) (error "%s: %s" name why))
-                          (list name args doc body)))
+                        (list name args doc (condition-case why (concione-lang-read scope body)
+                                              (error (error "%s: %s" name (error-message-string why))))))
                       called))))))
 
 (defun concione--compose (context name words)
@@ -673,8 +671,8 @@ to no object."
                                 args nil))
                (scope (concione--scope context))
                (tree (plist-get context :tree))
-               (steps (concione-lang-steps scope body env)))
-    (if (not (concione-lang-calls-p scope body)) steps
+               (steps (concione-lang-run scope (car body) env)))
+    (if (not (cdr body)) steps
       (lambda (k)
         (cons (sinopia-effect-say (concione-tree-open tree (concione--written name (seq-filter #'cdr env))))
               (funcall steps (lambda (value)
