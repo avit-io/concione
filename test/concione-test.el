@@ -577,7 +577,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
       (should (equal (list message out code) (list message "" 2)))
       (should-not (string-empty-p err)))))
 
-(ert-deftest concione-a-call-stands-where-a-value-is-made-in-order ()
+(ert-deftest concione-a-call-stands-wherever-a-form-is-evaluated ()
   "What a function says is as Lisp says it, with a call in the place of a value."
   (let ((value (lambda (body)
                  (car (last (split-string
@@ -594,6 +594,11 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                      ("(when (two :n x) (two :n \"2\") (concat x \"!\"))" . "1!")
                      ("(prog1 (two :n x) (two :n \"2\"))" . "1")
                      ("(pcase (two :n x) (\"1\" (two :n \"one\")) (_ \"other\"))" . "one")
+                     ("(mapcar (lambda (n) (two :n (concat x n))) '(\"a\" \"b\"))" . ("1a" "1b"))
+                     ("(let ((case-fold-search nil)) (two :n x) case-fold-search)" . nil)
+                     ("(condition-case nil (progn (two :n x) (error \"no\")) (error (two :n \"2\")))" . "2")
+                     ;; Said as data, it is no call.
+                     ("(list (two :n x) '(pin shop))" . ("1" (pin shop)))
                      ;; A body that is reached by more than one way, which pcase puts in a lambda.
                      ("(pcase (list x x \"c\") (`(,a ,b \"d\") (two :n a)) ((and `(,a ,b ,c) (guard (equal a \"9\"))) (two :n c)) (_ (two :n (concat x \"-\")) (two :n (concat x \"+\")) (list x (two :n \"z\"))))" . ("1" "z"))
                      ("(let* ((shop \"shop\")) (two :n x) (length (pin shop \"main\")))" . 40)
@@ -603,25 +608,33 @@ is told from a flake that cannot be reached, by the same tool with the same acce
 (ert-deftest concione-a-loop-goes-round-hundreds-of-times ()
   "What waits for the world asks it many times, and does not run out of depth."
   (should (equal (nth 2 (concione-world
-                         "(again :n \"300\")" :objects (list (concione-world-object "shop"))
-                         :functions "(cl-defun again (&key n) (pin shop \"main\")
-                           (if (equal n \"0\") n (again :n (number-to-string (1- (string-to-number n))))))"))
+                         "(often :n \"1000\")" :objects (list (concione-world-object "shop"))
+                         :functions "(cl-defun often (&key n)
+                           (let ((left (string-to-number n)))
+                             (while (> left 0) (pin shop \"main\") (setq left (1- left)))))"))
                  0)))
 
 (ert-deftest concione-a-function-that-cannot-run-is-said-when-it-is-read ()
   "And not halfway, after a change."
   (pcase-dolist (`(,body . ,why)
-                 '(("(mapcar (lambda (b) (pin shop b)) x)" . "(pin shop b) is in a lambda")
-                   ("(while x (wait 1))" . "(wait 1) is in a while")
+                 '(("(mapcar (lambda (b) (pin shop)) x)" . "(pin shop) is not a call")
                    ("(g x)" . "g: \"?x")
                    ("(g :y x)" . "g: asks no :y; asks :x")
                    ("(g)" . "g: says no :x; asks :x")
-                   ("(let ((case-fold-search nil)) (wait x))" . "case-fold-search is a variable of Emacs")
                    ("(pin shop)" . "(pin shop) is not a call: (pin OBJECT BRANCH)")
                    ("(list (shop/version :env x))" . "shop/version: says no :at")))
     (pcase-let ((`(,_ ,err ,code) (concione-world "(catalog)" :functions (format "(cl-defun f (&key x) %s)\n(cl-defun g (&key x) (wait x))" body))))
       (should (equal (list body code) (list body 2)))
       (should (string-match-p (concat "\\`the functions do not read: f: " (if (string-search "\"?" why) "g: " (regexp-quote why))) err)))))
+
+(ert-deftest concione-a-function-that-ends-leaves-no-thread ()
+  "Done, failed or wrong, what ran it is gone."
+  (dolist (body '("(pin shop x)" "(ignore-errors (pin shop x) (fail x))" "(progn (pin shop x) (car 1))"))
+    (let ((before (length (all-threads))))
+      (concione-world "(f :x \"main\")" :objects (list (concione-world-object "shop"))
+                      :functions (format "(cl-defun f (&key x) %s)" body))
+      (thread-yield)
+      (should (equal (list body (length (all-threads))) (list body before))))))
 
 (ert-deftest concione-a-line-of-the-catalog-is-told-how-its-thing-is-called ()
   "Who sends back a line of the catalog is told the form of the message."

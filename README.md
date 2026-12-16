@@ -138,8 +138,9 @@ si chiama come una funzione, e la sua risposta va dove va un valore.
 
 `(shop/version :at …)` chiama un verbo di un oggetto che si sa; `send` quello di un oggetto che è
 un parametro. Con `pin`, `wait`, `fail` e le altre funzioni, chiamate con le loro parole, è
-tutto ciò che parla agli oggetti; il resto è Emacs Lisp. Una chiamata non sta in un `lambda` o in
-un `while`: il file è guardato quando si legge, e lo dice prima di fare qualunque cosa.
+tutto ciò che parla agli oggetti; il resto è Emacs Lisp. Una chiamata sta dovunque, anche
+in un `mapcar` o in un `while`: a ogni chiamata la funzione si ferma, e riparte con la risposta. Una
+scritta male è detta quando si legge il file, prima di fare qualunque cosa.
 
 Una parola scritta da sola va detta; una scritta `(env "staging")` si può omettere, e vale quello. Un
 `defun`, di quel file o del `loadPath` come `shop-lib-last`, aiuta: non parla agli oggetti, e un messaggio

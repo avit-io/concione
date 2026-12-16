@@ -27,24 +27,50 @@ Ciò che parla agli oggetti sono le chiamate:
 | =(wait SECONDI)=                 | niente: aspetta; a secco non aspetta       |
 | =(fail TESTO)=                   | niente: il giro finisce lì, e dice perché  |
 
-Il resto è Emacs Lisp. Una chiamata sta dovunque un valore si fa in
-ordine: in un =let*=, in un =if=, un =cond= o un =pcase=, fra gli
-argomenti di una funzione. Un ciclo è una funzione che richiama sé
-stessa.
+Il resto è Emacs Lisp, e lo esegue Emacs: a ogni chiamata la funzione si
+ferma, e riparte con la risposta. Una chiamata sta dunque dovunque, anche
+in un =mapcar=:
 
-Non sta in un =lambda= o in un =while=, che Emacs fa girare per conto
-suo. Il file è guardato tutto quando si legge: una chiamata lì, una senza
-=:at=, o una parola che l'altra funzione non chiede, sono dette prima
-di fare qualunque cosa, e non a metà giro.
+#+begin_src emacs-lisp
+(concione-world
+ "(versions)"
+ :objects (list (concione-world-object
+                 "shop"
+                 '((:name "version" :autonomy read :gives string
+                    :asks ((env string :doc "l'ambiente")))
+                   (("env=staging") . "1.1")
+                   (("env=prod") . "1.0"))))
+ :functions
+ "(cl-defun versions (&key)
+    (mapcar (lambda (env) (shop/version :at \"main\" :env env)) '(\"staging\" \"prod\")))")
+#+end_src
+
+#+RESULTS:
+: ("(step (shop/version :env \"staging\") (at \"0000000000000000000000000000000000000000\") (answered \"1.1\"))
+: (step (shop/version :env \"prod\") (at \"0000000000000000000000000000000000000000\") (answered \"1.0\"))
+: (done (\"1.1\" \"1.0\"))
+: " "versions
+: ├─ shop/version :env \"staging\" @0000000 → \"1.1\"
+: ├─ shop/version :env \"prod\" @0000000 → \"1.0\"
+: └─ done (\"1.1\" \"1.0\")
+: " 0)
+
+Per aspettare qualcosa si gira con =while=. Una funzione può anche
+richiamare sé stessa, ma ogni giro sta dentro il precedente: oltre qualche
+decina Emacs si ferma.
+
+Il file è guardato tutto quando si legge. Una chiamata senza =:at=, o con
+una parola che l'altra funzione non chiede, è detta prima di fare
+qualunque cosa, e non a metà giro:
 
 #+begin_src emacs-lisp
 (concione-world "(catalog)" :functions
                 "(cl-defun versions (&key envs)
-                   (mapcar (lambda (env) (shop/version :at \"main\" :env env)) envs))")
+                   (mapcar (lambda (env) (shop/version :env env)) envs))")
 #+end_src
 
 #+RESULTS:
-: ("" "the functions do not read: versions: (shop/version :at \"main\" :env env) is in a lambda, which Emacs runs by itself: a function goes round by calling itself
+: ("" "the functions do not read: versions: shop/version: says no :at, a branch, a tag or a commit, as :at \"BRANCH\"
 : " 2)
 
 Un =defun= è una funzione di Emacs e aiuta le altre, chiamata come
