@@ -21,7 +21,7 @@
 ;; the verb that is wrong: 1.
 ;;
 ;; What comes out of a verb is in three places.  The standard output is the value it gives,
-;; and nothing else: one line of Lisp, read back by who called it (`concione-give').  The
+;; and nothing else: one line of Lisp, read back by who called it.  The
 ;; standard error is the story, for who watches: what its commands tell as they go (Sinopia
 ;; puts it there), and why it failed.  The code says how it ended: 0 it gave, 1 it failed, 2
 ;; the call is wrong; a verb that failed gives nothing.
@@ -64,44 +64,27 @@ who watches has seen it."
   "VALUE as one line of Lisp, to be read back: a newline in a string is \\n."
   (let ((print-escape-newlines t)) (concat (prin1-to-string value) "\n")))
 
-(defun concione-give (value)
-  "The plan that gives VALUE: what a verb prints on its standard output.
-A secret is given as its text, which who calls takes again as a secret."
-  (concione-verb--end
-   (list (sinopia-effect-out
-          (concione-line (if (sinopia-secret-p value) (sinopia-secret-text value) value))))))
-
-(defun concione-fail (text &optional code)
+(defun concione-failed (text &optional code)
   "The plan that says TEXT on stderr and exits with CODE, or with 1."
-  (concione-verb--end
-   (list (sinopia-effect-say (concat text "\n")) (sinopia-effect-exit (or code 1)))))
-
-(defun concione-verb--end (plan)
-  "PLAN, that ends a verb: in `concione-steps' the verb ends here."
-  (if (concione-turns-p) (concione-turns-end (list 'plan plan)) plan))
+  (list (sinopia-effect-say (concat text "\n")) (sinopia-effect-exit (or code 1))))
 
 ;;;; The vocabulary of a verb
 ;;
 ;; What a script of verbs writes, and all it writes: these functions, `concione-verb-main',
-;; and Emacs Lisp.  A plan is a list of steps: two plans are one with `append', a step and a
-;; plan with `cons'.  Sinopia is below, and it is not named: a script that names it is held
+;; and Emacs Lisp.  Sinopia is below, and it is not named: a script that names it is held
 ;; to it (`concione-verb-check').
 ;;
-;; In `concione-steps' a command gives its answer where it is called, and the verb composes as
-;; Lisp does:
+;; The function of a verb takes the pairs and the input, and its value is what the verb gives.
+;; A command gives its answer where it is called, and the verb composes as Lisp does:
 ;;
-;;   (concione-steps
-;;    (lambda (pairs _input)
-;;      (let ((rev (concione-ask `("git" "rev-parse" ,(alist-get 'ref pairs)))))
-;;        (concione-ask `("git" "show" "--no-patch" "--format=%s" ,rev)))))
+;;   (lambda (pairs _input)
+;;     (let ((rev (concione-ask `("git" "rev-parse" ,(alist-get 'ref pairs)))))
+;;       (concione-ask `("git" "show" "--no-patch" "--format=%s" ,rev))))
 ;;
-;; One that fails ends the verb, which says which and why, and exits with 1; who wants to go on
-;; catches the error (concione-command CODE OUT ERR WHAT), CODE nil if it did not start and
-;; then ERR why.
-;;
-;; Outside it, as a plan, a command answers K, and if it fails ON-FAILURE has (CODE OUT ERR).
-;; Either way the answer is its standard output, trimmed; its standard error is the story,
-;; seen as it comes.
+;; The answer is the standard output, trimmed; the standard error is the story, seen as it
+;; comes.  A command that fails ends the verb, which says which and why, and exits with 1; who
+;; wants to go on catches the error (concione-command CODE OUT ERR WHAT), CODE nil if it did
+;; not start and then ERR why.
 
 (defun concione-verb--argv-shown (argv)
   "ARGV, as it is said when it fails: its first words, not its secret."
@@ -113,97 +96,66 @@ A secret is given as its text, which who calls takes again as a secret."
                                     (_ command)))
                                 4)))
 
-(defun concione-verb--answer (argv k on-failure)
-  "What the answer to ARGV becomes: K of the text, ON-FAILURE, or a failure."
-  (lambda (answer)
-    (pcase answer
-      (`(ok ,text) (funcall k (string-trim text)))
-      ((and `(err ,reason) (guard on-failure))
-       (pcase reason
-         (`(exit ,code ,out ,err . ,_) (funcall on-failure code out err))
-         (_ (funcall on-failure nil "" (concione-why reason)))))
-      (`(err ,reason)
-       (concione-fail (format "%s: %s" (concione-verb--argv-shown argv) (concione-why reason)))))))
-
 (define-error 'concione-command "A command failed")
-
-(defun concione-verb--value (what plan)
-  "The value of PLAN, a function of K and ON-FAILURE, in `concione-steps'.
-WHAT is the command, or the file, that is said if it fails."
-  (unless (concione-turns-p)
-    (error "%s: without what follows it is called in `concione-steps'" (concione-verb--shown what)))
-  (pcase (concione-turns-do
-          (lambda (k)
-            (funcall plan
-                     (lambda (value) (funcall k (list 'ok value)))
-                     (lambda (code out why) (funcall k (list 'err code out why))))))
-    (`(ok ,value) value)
-    (`(err . ,why) (signal 'concione-command (append why (list what))))))
 
 (defun concione-verb--shown (what)
   "WHAT, a command or a file, as it is said when it fails."
   (if (stringp what) what (concione-verb--argv-shown what)))
 
-(defun concione-verb--plan (plan)
-  "PLAN, that gives no value: in `concione-steps' it is done here."
-  (if (concione-turns-p) (concione-turns-do (lambda (k) (append plan (funcall k nil)))) plan))
+(defun concione-verb--answer (effect what)
+  "The text that EFFECT of WHAT, a command or a file, answers; or the error."
+  (pcase-exhaustive (concione-turns-do (lambda (k) (list (funcall effect what k))))
+    (`(ok ,text) text)
+    (`(err (exit ,code ,out ,err . ,_)) (signal 'concione-command (list code out err what)))
+    (`(err ,reason)
+     (signal 'concione-command
+             (list nil "" (if (stringp what) (format "cannot be read: %S" reason) (concione-why reason)) what)))))
 
-(defun concione-verb--step (what effect answer k on-failure)
-  "EFFECT of WHAT, whose ANSWER is a function of K and ON-FAILURE.
-Without K it is its value, in `concione-steps'.  There what follows is what is
-written after: a K would be a plan that nobody does."
-  (cond ((not k) (concione-verb--value what (lambda (k on-failure) (list (funcall effect what (funcall answer k on-failure))))))
-        ((concione-turns-p) (error "%s: in `concione-steps' what follows is not told" (concione-verb--shown what)))
-        (t (list (funcall effect what (funcall answer k on-failure))))))
+(defun concione-verb--done (step)
+  "Do STEP, that answers nothing."
+  (concione-turns-do (lambda (k) (cons step (funcall k nil)))))
 
-(defun concione-steps (function)
-  "The function of a verb that gives what FUNCTION gives, its steps done.
-FUNCTION takes the pairs and the input, as that of any verb: see the vocabulary
-above."
-  (lambda (pairs input)
-    (concione-turns (lambda () (funcall function pairs input))
-                    (lambda (end)
-                      (pcase-exhaustive end
-                        (`(done ,value) (concione-give value))
-                        (`(plan ,plan) plan)
-                        (`(error (concione-command ,code ,_ ,why ,what))
-                         (concione-fail (format "%s: %s" (concione-verb--shown what)
-                                                (if code (concione-why (list 'exit code)) why))))
-                        (`(error ,why) (signal (car why) (cdr why))))))))
+(defun concione-verb--steps (function pairs input)
+  "The plan that does FUNCTION of PAIRS and INPUT, and gives its value.
+A secret is given as its text, which who calls takes again as a secret."
+  (concione-turns
+   (lambda () (funcall function pairs input))
+   (lambda (end)
+     (pcase-exhaustive end
+       (`(done ,value)
+        (list (sinopia-effect-out
+               (concione-line (if (sinopia-secret-p value) (sinopia-secret-text value) value)))))
+       (`(failed ,text ,code) (concione-failed text code))
+       (`(error (concione-command ,code ,_ ,why ,what))
+        (concione-failed (format "%s: %s" (concione-verb--shown what)
+                                 (if code (concione-why (list 'exit code)) why))))
+       (`(error ,why) (signal (car why) (cdr why)))))))
+
+(defun concione-fail (text &optional code)
+  "End the verb, from any depth: it says TEXT and exits with CODE, or with 1."
+  (concione-turns-end (list 'failed text code)))
 
 (defun concione-say (text)
-  "The plan that tells TEXT, a line of the story, on the standard error."
-  (concione-verb--plan (list (sinopia-effect-say (if (string-suffix-p "\n" text) text (concat text "\n"))))))
+  "Tell TEXT, a line of the story, on the standard error."
+  (concione-verb--done (sinopia-effect-say (if (string-suffix-p "\n" text) text (concat text "\n")))))
 
-(defun concione-ask (argv &optional k on-failure)
-  "Ask ARGV, a command that only reads: its answer, or the plan that gives it to K.
-See the vocabulary above for K and ON-FAILURE."
-  (concione-verb--step argv #'sinopia-effect-ask (apply-partially #'concione-verb--answer argv) k on-failure))
+(defun concione-ask (argv)
+  "What ARGV answers, a command that only reads."
+  (string-trim (concione-verb--answer #'sinopia-effect-ask argv)))
 
-(defun concione-live (argv &optional k on-failure)
-  "Run ARGV, a command that changes the world, as `concione-ask' does with K.
-What ARGV prints is the story, as it comes.  Dry it is said and not run;
-predicted, the answer is empty.  ON-FAILURE is as for `concione-ask'."
-  (concione-verb--step argv #'sinopia-effect-live (apply-partially #'concione-verb--answer argv) k on-failure))
+(defun concione-live (argv)
+  "What ARGV answers, a command that changes the world.
+What it prints is the story, as it comes.  Dry it is said and not run;
+predicted, the answer is empty."
+  (string-trim (concione-verb--answer #'sinopia-effect-live argv)))
 
-(defun concione-read (path &optional k on-failure)
-  "Read the file PATH: its text, whole, or the plan that gives it to K.
-If it cannot, ON-FAILURE has (nil \"\" WHY); without it the verb fails."
-  (concione-verb--step
-   path #'sinopia-effect-read
-   (lambda (k on-failure)
-     (lambda (answer)
-       (pcase answer
-         (`(ok ,text) (funcall k text))
-         (`(err ,reason)
-          (if on-failure
-              (funcall on-failure nil "" (format "%S" reason))
-            (concione-fail (format "%s: cannot be read: %S" path reason)))))))
-   k on-failure))
+(defun concione-read (path)
+  "The text of the file PATH, whole."
+  (concione-verb--answer #'sinopia-effect-read path))
 
 (defun concione-write (path text)
-  "The plan that writes TEXT in the file PATH.  Dry it is said and not written."
-  (concione-verb--plan (list (sinopia-effect-write path text))))
+  "Write TEXT in the file PATH.  Dry it is said and not written."
+  (concione-verb--done (sinopia-effect-write path text)))
 
 (defun concione-input (secret argv)
   "The command ARGV with SECRET on its standard input, for `concione-ask'."
@@ -230,12 +182,11 @@ INPUT is the second argument of the function of a verb."
   (concione-get name (sinopia-script-input-env input)))
 
 (defconst concione-verb-vocabulary
-  '((concione-verb-main 1 . 2) (concione-give 1 . 1) (concione-fail 1 . 2) (concione-say 1 . 1)
-    (concione-steps 1 . 1) (concione-ask 1 . 3) (concione-live 1 . 3) (concione-read 1 . 3)
-    (concione-write 2 . 2) (concione-input 2 . 2) (concione-told 2 . 2) (concione-name 1 . 1)
-    (concione-env 2 . 2) (concione-get 2 . 2) (concione-self 1 . 1)
-    (concione-why 1 . 1) (concione-verb-try 3 . 6) (concione-verb-files 3 . 6)
-    (concione-verb-load 1 . 1))
+  '((concione-verb-main 1 . 2) (concione-fail 1 . 2) (concione-say 1 . 1)
+    (concione-ask 1 . 1) (concione-live 1 . 1) (concione-read 1 . 1) (concione-write 2 . 2)
+    (concione-input 2 . 2) (concione-told 2 . 2) (concione-name 1 . 1) (concione-env 2 . 2)
+    (concione-get 2 . 2) (concione-self 1 . 1)
+    (concione-verb-try 3 . 6) (concione-verb-files 3 . 6) (concione-verb-load 1 . 1))
   "The functions a script of verbs may call, with their arity: interface 1.0.
 They do not change within 1.x: a test holds them.")
 
@@ -375,13 +326,13 @@ or not of its type, the call is wrong."
                 ((and `(ok ,text)
                       (guard (eq (car (concione-type-read (concione-verb-word-type asked) types text)) 'err)))
                  ;; Its value is not said: it is a secret.
-                 (concione-fail (format "%s: %s is not %s (on the standard input)%s" (plist-get verb :name)
+                 (concione-failed (format "%s: %s is not %s (on the standard input)%s" (plist-get verb :name)
                                         word (concione-verb-word-type asked)
                                         (concione-type-shape (concione-verb-word-type asked) types))
                                 2))
                 ((and `(ok ,text) (guard (not (string-empty-p text))))
                  (funcall k (cons (cons word (sinopia-secret (symbol-name word) text)) pairs)))
-                (_ (concione-fail (format "%s: missing-word %s (on the standard input)"
+                (_ (concione-failed (format "%s: missing-word %s (on the standard input)"
                                           (plist-get verb :name) word)
                                   2)))))))))
 
@@ -394,8 +345,8 @@ or not of its type, the call is wrong."
 
 (defun concione-verb-plan (verb function input &optional types)
   "The plan of VERB for INPUT, with the declarations of TYPES.
-FUNCTION takes the pairs, each value of the type of its word, and INPUT, and
-gives the plan.  A verb of `read' is held to reading."
+FUNCTION takes the pairs, each value of the type of its word, and INPUT; its
+value is what the verb gives.  A verb of `read' is held to reading."
   (let* ((argv (sinopia-script-input-argv input))
          (dry (member "--dry-run" argv))
          (predict (member "--predict" argv))
@@ -404,17 +355,17 @@ gives the plan.  A verb of `read' is held to reading."
      ((equal arguments '("describe"))
       (list (sinopia-effect-out (concione-line (concione-verb-describe verb types)))))
      ((concione-verb--wrong verb types)
-      (concione-fail (format "%s: %s" (plist-get verb :name) (concione-verb--wrong verb types))))
+      (concione-failed (format "%s: %s" (plist-get verb :name) (concione-verb--wrong verb types))))
      (t
       (pcase-exhaustive (pcase (concione-verb--pairs verb arguments)
                           (`(ok ,pairs) (concione-verb--typed verb types pairs))
                           (wrong wrong))
         (`(err (not-of-type ,word ,text ,type))
-         (concione-fail (format "%s: %s=%s is not %s%s" (plist-get verb :name) word text type
+         (concione-failed (format "%s: %s=%s is not %s%s" (plist-get verb :name) word text type
                                 (concione-type-shape type types))
                         2))
         (`(err (,why ,what))
-         (concione-fail (format "%s: %s %s (asks: %s)" (plist-get verb :name) why what
+         (concione-failed (format "%s: %s %s (asks: %s)" (plist-get verb :name) why what
                                 (mapconcat (lambda (word) (symbol-name (car word)))
                                            (plist-get verb :asks) " "))
                         2))
@@ -422,7 +373,7 @@ gives the plan.  A verb of `read' is held to reading."
          (concione-verb--with-secret
           verb types pairs
           (lambda (pairs)
-            (let* ((plan (funcall function pairs input))
+            (let* ((plan (concione-verb--steps function pairs input))
                    (plan (if (eq (plist-get verb :autonomy) 'read)
                              (sinopia-effect-reading plan)
                            plan)))
@@ -449,10 +400,10 @@ name that is of no verb here is a wrong call."
                                                   :cwd (sinopia-script-input-cwd input)
                                                   :env (sinopia-script-input-env input))
                             types))
-       (_ (concione-fail (format "%s: no verb of that name here; there are: %s" name
+       (_ (concione-failed (format "%s: no verb of that name here; there are: %s" name
                                  (mapconcat (lambda (verb) (plist-get (car verb) :name)) verbs " "))
                          2))))
-    (_ (concione-fail "no verb is named: the first argument is a verb, or describe" 2))))
+    (_ (concione-failed "no verb is named: the first argument is a verb, or describe" 2))))
 
 (defun concione-verb-main (verbs &optional types)
   "The last line of a script of VERBS: it does the one its first argument names.

@@ -23,12 +23,12 @@ di un testo può stare un altro messaggio, e ci va la sua risposta
 * Offrire un verbo
 
 1. Uno script, =verbs.el=, che finisce con =concione-verb-main=:
-   per ogni verbo la sua interfaccia e una funzione dalle parole al piano
+   per ogni verbo la sua interfaccia e una funzione dalle parole al valore
    (capitolo 2).
 2. Nel flake, =packages.SISTEMA.object = concione.lib.object pkgs { inherit
    self; }=: è il repository costruito, e non nomina nessun verbo (capitolo 9).
 3. Ogni parola ha un tipo e un testo: =(env string :doc "l'ambiente")=.
-4. Il valore si dà con =concione-give=, uno solo; il racconto con
+4. Il valore del verbo è quello della funzione; il racconto è
    =concione-say= o lo stderr dei comandi (capitolo 4). Il resto è il
    vocabolario del capitolo 11, e Emacs Lisp: niente altro.
 
@@ -38,7 +38,7 @@ Si prova senza nix, con =concione-verb-try=:
 (concione-verb-try
  '(:name "hello" :interface "1.0" :autonomy read
    :asks ((name string :doc "a chi")) :gives string)
- (lambda (pairs _input) (concione-give (concat "ciao " (alist-get 'name pairs))))
+ (lambda (pairs _input) (concat "ciao " (alist-get 'name pairs)))
  '("name=shop"))
 #+end_src
 

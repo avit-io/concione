@@ -49,7 +49,7 @@ Un verbo e il gateway escono allo stesso modo:
 | errore standard | il racconto, per chi guarda: ciò che i comandi dicono, e perché è fallito |
 | codice          | 0 fatto, 1 fallito, 2 messaggio sbagliato e niente fatto, 3 a secco non si vede oltre |
 
-Un verbo dà un valore solo, con `concione-give`; il gateway dà un `(step …)` per messaggio e
+Un verbo dà un valore solo, quello della sua funzione; il gateway dà un `(step …)` per messaggio e
 per ultimo `(done VALORE)`. Chi fallisce non dà niente: lo dicono il codice e il racconto.
 
 ## Farlo proprio
@@ -108,7 +108,7 @@ un verbo è ciò che gli si chiede per primo. Un verbo dice di sé un'interfacci
      :doc "La versione per un ambiente." :asks ((env string :doc "l'ambiente")) :gives string)
     . ,(lambda (pairs input)
          (let ((count (or (plist-get (concione-self input) :count) 0)))
-           (concione-give (format "1.0.%s-%s" count (alist-get 'env pairs)))))))
+           (format "1.0.%s-%s" count (alist-get 'env pairs))))))
 ```
 
 ```nix

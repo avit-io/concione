@@ -16,15 +16,12 @@
   `(((:name "version" :interface "1.0" :autonomy read
       :asks ((env string)) :gives string)
      . ,(lambda (pairs _input)
-          (concione-ask '("git" "rev-parse" "HEAD")
-                        (lambda (rev) (concione-give (format "1.0-%s.%s" (alist-get 'env pairs) rev))))))
+          (format "1.0-%s.%s" (alist-get 'env pairs) (concione-ask '("git" "rev-parse" "HEAD")))))
     ((:name "push" :interface "1.0" :autonomy write
       :asks ((to string) (access string :secret t)) :gives string)
      . ,(lambda (pairs _input)
-          (sinopia-effect-run-each
-           (list (sinopia-effect-input (alist-get 'access pairs) (list "push" (alist-get 'to pairs))))
-           (lambda (_ _) (concione-fail "no push"))
-           (concione-give (alist-get 'to pairs))))))
+          (concione-live (concione-input (alist-get 'access pairs) (list "push" (alist-get 'to pairs))))
+          (alist-get 'to pairs))))
   "Two verbs: one that reads, one that writes with a secret.")
 
 (defun concione-test--verb (name &rest argv)
@@ -115,10 +112,12 @@ As its bin/verb would: the verb is its first argument."
                  '("\"r/x\"\n" "would run push r/x < (secret access)\n" 0))))
 
 (ert-deftest concione-a-command-fed-with-a-secret-fails-by-its-words ()
-  (let ((plan (concione-ask (sinopia-effect-input (sinopia-secret "s" "TOKEN") '("kubectl" "get" "x" "y" "z"))
-                            (lambda (_) nil))))
-    (should (equal (seq-take (sinopia-effect-denote plan) 3)
-                   '("" "kubectl get x y: the command does not start: (no-answer (\"kubectl\" \"get\" \"x\" \"y\" \"z\"))\n" 1)))))
+  (should (equal (concione-verb-try
+                  '(:name "v" :interface "1.0" :autonomy read)
+                  (lambda (_ _)
+                    (concione-ask (concione-input (sinopia-secret "s" "TOKEN") '("kubectl" "get" "x" "y" "z"))))
+                  nil)
+                 '("" "kubectl get x y: the command does not start: (no-answer (\"kubectl\" \"get\" \"x\" \"y\" \"z\"))\n" 1))))
 
 ;;;; Types
 
@@ -140,7 +139,7 @@ As its bin/verb would: the verb is its first argument."
   "What VERB gives with ARGV, the types of the tests, and tok-abc1 on its input: (OUT ERR CODE).
 It prints the pairs it is given."
   (seq-take (sinopia-effect-denote
-             (concione-verb-plan verb (lambda (pairs _input) (list (sinopia-effect-out (format "%S\n" pairs))))
+             (concione-verb-plan verb (lambda (pairs _input) pairs)
                                  (sinopia-script-input :argv argv) concione-test--types)
              (list :files `((,sinopia-effect-stdin . ,(or (getenv "CONCIONE_TEST_TOKEN") "tok-abc1")))))
             3))
@@ -1168,7 +1167,7 @@ writes them back after a change."
                              ((input "SECRET" ("shut")) . (err (exit 1 "" ""))))
                   :files (("/f" . "text"))))
          (try (lambda (function &rest argv)
-                (concione-verb-try '(:name "v" :interface "1.0" :autonomy write) (concione-steps function) argv world)))
+                (concione-verb-try '(:name "v" :interface "1.0" :autonomy write) function argv world)))
          (secret (lambda (word) (concione-input (sinopia-secret "s" "SECRET") (list word)))))
     ;; In a `mapcar', in a function that helps, the answer of one in another.
     (should (equal (funcall try (lambda (_ _) (apply git (mapcar git '("a" "b"))))) '("\"3\"\n" "" 0)))
@@ -1188,12 +1187,11 @@ writes them back after a change."
     ;; The end is the end, from any depth, also where errors are ignored.
     (should (equal (funcall try (lambda (_ _) (ignore-errors (mapc (lambda (_) (concione-fail "stop" 2)) '(1))) 1))
                    '("" "stop\n" 2)))
-    ;; Neither way is taken for the other.
+    ;; Outside a verb nothing is asked.
     (should-error (concione-ask '("git" "a")))
-    (should-error (funcall try (lambda (_ _) (concione-ask '("git" "a") #'concione-give))))
     ;; A verb that says it reads is held to it.
     (should (equal (nth 2 (concione-verb-try '(:name "v" :interface "1.0" :autonomy read)
-                                             (concione-steps (lambda (_ _) (concione-live '("push")))) nil world))
+                                             (lambda (_ _) (concione-live '("push"))) nil world))
                    1))))
 
 (ert-deftest concione-a-script-of-verbs-keeps-to-the-vocabulary ()
@@ -1202,7 +1200,7 @@ writes them back after a change."
         (progn
           (with-temp-file file
             (insert "#!/usr/bin/env giornata\n"
-                    "(defun v (_pairs input) (concione-ask '(\"ls\") (lambda (text) (concione-give text))))\n"
+                    "(defun v (_pairs input) (concione-ask '(\"ls\")))\n"
                     "(concione-verb-main `(((:name \"v\") . v)))\n"))
           (should-not (concione-verb-check file))
           (with-temp-file file
@@ -1214,14 +1212,14 @@ writes them back after a change."
 (ert-deftest concione-verb-try-feeds-a-secret-word ()
   (should (equal (concione-verb-try
                   '(:name "v" :interface "1.0" :autonomy read :asks ((access string :doc "" :secret t)))
-                  (lambda (pairs _input) (concione-give (alist-get 'access pairs)))
+                  (lambda (pairs _input) (alist-get 'access pairs))
                   nil '(:stdin "TOKEN"))
                  '("\"TOKEN\"\n" "" 0))))
 
 (ert-deftest concione-verb-files-are-those-after-the-verb ()
   (should (equal (concione-verb-files
                   '(:name "v" :interface "1.0" :autonomy write)
-                  (lambda (_pairs _input) (append (concione-write "/f" "new") (concione-give "ok")))
+                  (lambda (_pairs _input) (concione-write "/f" "new") "ok")
                   nil '(:files (("/f" . "old")) :stdin "S"))
                  '(("/f" . "new")))))
 
@@ -1229,7 +1227,7 @@ writes them back after a change."
   "Told nothing, a reading is quiet while it goes well; failed, it tells why, and the verb too."
   (let ((verb '(:name "v" :interface "1.0" :autonomy read))
         (ask (lambda (streams) (lambda (_pairs _input)
-                                 (concione-ask (concione-told streams '("nix" "eval")) #'concione-give)))))
+                                 (concione-ask (concione-told streams '("nix" "eval")))))))
     (should (equal (concione-verb-try verb (funcall ask nil) nil
                                       '(:commands ((("nix" "eval") . (ok "1\n")))))
                    '("\"1\"\n" "" 0)))
@@ -1245,11 +1243,5 @@ writes them back after a change."
   (should-error (concione-name '(branch "main")))
   (should-error (concione-name "dev")))
 
-(ert-deftest concione-a-command-that-fails-is-given-to-the-verb-or-ends-it ()
-  (let ((run (lambda (plan) (seq-take (sinopia-effect-denote plan '(:commands ((("false") . (err (exit 3 "o" "e\n")))))) 3))))
-    (should (equal (funcall run (concione-ask '("false") #'concione-give)) '("" "e\nfalse: it exits with 3\n" 1)))
-    (should (equal (funcall run (concione-ask '("false") #'concione-give
-                                              (lambda (code out _err) (concione-give (list code out)))))
-                   '("(3 \"o\")\n" "e\n" 0)))))
 
 ;;; concione-test.el ends here

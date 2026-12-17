@@ -160,7 +160,7 @@ message is the caller's own (DIRECT), else with 1."
                 (format "%s%s: exit %s%s\n" (mapconcat (lambda (line) (format "  %s\n" line)) (reverse before) "")
                         who code (if last (concat ": " last) ""))))
              (sinopia-effect-exit (if (and direct (eql code 2)) 2 1))))
-      (`(err ,reason) (concione-fail (format "nix: %s" (concione-why reason)))))))
+      (`(err ,reason) (concione-failed (format "nix: %s" (concione-why reason)))))))
 
 (defun concione--go-on (after k value)
   "The plan of K of VALUE, the steps that follow AFTER.
@@ -169,7 +169,7 @@ first message: an error in it ends the call with 1, and says after what."
   (pcase (sinopia-try (lambda () (funcall k value)))
     (`(ok ,plan) plan)
     (`(err ,condition)
-     (concione-fail (format "after %s: %s" after (error-message-string condition))))))
+     (concione-failed (format "after %s: %s" after (error-message-string condition))))))
 
 (defun concione--then (context message how value k &optional rev)
   "The plan that says the step of MESSAGE, and then K of VALUE.
@@ -206,8 +206,8 @@ verb that has not given that has not answered, and the call ends with 1."
              (wrong wrong))
       (`(ok ,value) (concione--then context message how value k rev))
       ;; What it printed is not said: it may be a secret.
-      (_ (concione-fail (format "%s: did not give one value%s"
-                                name (if (and gives (symbolp gives)) (format " of %s" gives) "")))))))
+      (_ (concione-failed (format "%s: did not give one value%s"
+                                  name (if (and gives (symbolp gives)) (format " of %s" gives) "")))))))
 
 (defun concione--interface (text)
   "The interface that TEXT holds, as a verb gives it to `describe'.
@@ -309,11 +309,11 @@ be reached, and the call ends with 1."
                          (funcall metadata nil)
                          (lambda (again)
                            (if (eq (car again) 'ok)
-                               (concione-fail (format "%s: no branch or tag %s" object at) code)
-                             (concione-fail (format "%s: cannot be reached%s" object
-                                                    (pcase (concione--last-line error)
-                                                      ('nil "")
-                                                      (line (concat ": " line))))))))))
+                               (concione-failed (format "%s: no branch or tag %s" object at) code)
+                             (concione-failed (format "%s: cannot be reached%s" object
+                                                      (pcase (concione--last-line error)
+                                                        ('nil "")
+                                                        (line (concat ": " line))))))))))
                  (_ (funcall
                      (concione--answer
                       (format "%s at %s" object at)
@@ -321,7 +321,7 @@ be reached, and the call ends with 1."
                         (pcase (sinopia-try (lambda () (alist-get 'rev (alist-get 'locked (json-parse-string
                                                                                            json :object-type 'alist)))))
                           (`(ok ,(and rev (pred stringp))) (funcall k rev))
-                          (_ (concione-fail (format "%s: does not say the commit of %s" object at))))))
+                          (_ (concione-failed (format "%s: does not say the commit of %s" object at))))))
                      result)))))))))
 
 (defun concione--answer-built (who rev k)
@@ -331,8 +331,8 @@ that was not brought to this gateway, or not yet at that commit: it is said."
   (let ((answer (concione--answer who k)))
     (lambda (result)
       (if (concione--no-object-p result)
-          (concione-fail (format "%s: does not answer this gateway at %s: its flake has no package `object', as lib.object makes"
-                                 who (substring rev 0 7)))
+          (concione-failed (format "%s: does not answer this gateway at %s: its flake has no package `object', as lib.object makes"
+                                   who (substring rev 0 7)))
         (funcall answer result)))))
 
 (defun concione--said (context who url rev k)
@@ -353,7 +353,7 @@ cannot be asked."
               (lambda (out)
                 (let ((built (car (split-string out "\n" t "[ \t]+"))))
                   (if (not (and built (file-name-absolute-p built)))
-                      (concione-fail (format "%s: nix does not say where it is built" who))
+                      (concione-failed (format "%s: nix does not say where it is built" who))
                     (list (sinopia-effect-read
                            (concione--said-path built)
                            (lambda (read)
@@ -364,7 +364,7 @@ cannot be asked."
                                 (when described
                                   (setcar described (cons (cons key (cons built said)) (car described))))
                                 (funcall k built said))
-                               (_ (concione-fail (format "%s: does not say its verbs" who))))))))))))))))
+                               (_ (concione-failed (format "%s: does not say its verbs" who))))))))))))))))
 
 (defun concione--describe (context url rev verb k)
   "The plan that goes on with K of VERB of the flake at URL at REV.
@@ -415,7 +415,7 @@ on its standard output, and its story is told: see `concione-story'."
         (direct (plist-get context :direct))
         (predicted (plist-get context :predicted)))
     (cond ((concione--interface-wrong interface)
-           (concione-fail (format "%s: %s" name (concione--interface-wrong interface))))
+           (concione-failed (format "%s: %s" name (concione--interface-wrong interface))))
           ;; Dry, after a prediction has changed the object, what it would answer is not known:
           ;; the dry run ends here, and says so with its code.
           ((and (eq (plist-get interface :autonomy) 'read) (member object (car predicted)))
@@ -446,15 +446,15 @@ on its standard output, and its story is told: see `concione-story'."
                   (lambda (answer)
                     (pcase answer
                       (`(ok ,(or "y" "Y" "yes")) (concione--run context message rev call interface direct k))
-                      (`(ok ,_) (concione-fail (format "%s: not confirmed" name) 2))
-                      (_ (concione-fail (format "%s changes the world, and no one is there to confirm it: \
+                      (`(ok ,_) (concione-failed (format "%s: not confirmed" name) 2))
+                      (_ (concione-failed (format "%s changes the world, and no one is there to confirm it: \
 again with --yes, or try with --dry-run" name)
-                                        2)))))))
+                                          2)))))))
           ;; Without --yes or --confirm nothing changes the world: a call of only readings
           ;; answers, and the first change stops it before it is made.
-          (t (concione-fail (format "%s changes the world: again with --yes or --confirm, \
+          (t (concione-failed (format "%s changes the world: again with --yes or --confirm, \
 or try with --dry-run" name)
-                            2)))))
+                              2)))))
 
 (defun concione--run (context message rev call interface direct k)
   "The plan that runs the verb that MESSAGE calls at REV, as CALL makes it; then K."
@@ -470,11 +470,11 @@ It checks that PAIRS call it.  A value of PAIRS that is not known yet is
 `later'.  K takes where OBJECT is built, the commit, and what VERB says of
 itself there.  Nothing is started: what is wrong with the call is said here."
   (pcase (cdr (assoc object (plist-get context :objects)))
-    ('nil (concione-fail (format "%s: not in the catalog" object) 2))
+    ('nil (concione-failed (format "%s: not in the catalog" object) 2))
     ;; `at' goes into the address of the flake: a text, never a secret.
     ;; No branch is taken for granted: which commit a verb is asked at is always said.
     ((guard (not (stringp at)))
-     (concione-fail (format "%s/%s: :at is not a text: %S" object verb at) 2))
+     (concione-failed (format "%s/%s: :at is not a text: %S" object verb at) 2))
     (url
      ;; What the caller wrote is the caller's to mend: 2; what a function did, 1.
      (let ((code (if (plist-get context :direct) 2 1)))
@@ -490,8 +490,8 @@ itself there.  Nothing is started: what is wrong with the call is said here."
               (lambda (interface built)
                 (pcase (concione--call-wrong (concat object "/" verb) at interface pairs)
                   ('nil (funcall k built rev interface))
-                  (why (concione-fail why code))))))))
-         (why (concione-fail (format "%s/%s: %s" object verb why) code)))))))
+                  (why (concione-failed why code))))))))
+         (why (concione-failed (format "%s/%s: %s" object verb why) code)))))))
 
 (defun concione-send (context object verb words)
   "The steps that send VERB, with WORDS, to OBJECT of CONTEXT.
@@ -524,7 +524,7 @@ on BRANCH meanwhile."
         (branch (format "%s" branch)))
     (lambda (k)
       (pcase (cdr (assoc object (plist-get context :objects)))
-        ('nil (concione-fail (format "%s: not in the catalog" object) 2))
+        ('nil (concione-failed (format "%s: not in the catalog" object) 2))
         (url (concione--commit object url branch 1
                                (lambda (rev) (concione--then context (list 'pin (intern object) branch) 'answered rev k))))))))
 
@@ -537,7 +537,7 @@ at which AT is now; one whose description this gateway does not speak to is
 says of itself was written as it was built, closed off from the world."
   (let ((object (format "%s" object)))
     (pcase (cdr (assoc object (plist-get context :objects)))
-      ('nil (concione-fail (format "%s: not in the catalog" object) 2))
+      ('nil (concione-failed (format "%s: not in the catalog" object) 2))
       (url
        (concione--commit
         object url at 2
@@ -720,7 +720,7 @@ The answer of a verb is its step; any other value is said at the end."
                             (lambda (value) (list (sinopia-effect-out (concione-line (list 'done value)))))
                           #'ignore))))
        (`(ok ,plan) plan)
-       (`(err ,condition) (concione-fail (format "%s: %s" (car message) (error-message-string condition)) 2))))))
+       (`(err ,condition) (concione-failed (format "%s: %s" (car message) (error-message-string condition)) 2))))))
 
 (defun concione--checked (context asked k)
   "The plan of K, a function of nothing, if each call of ASKED can be made.
@@ -737,7 +737,7 @@ is said, and nothing is done."
   "The plan of the messages of TEXT, one after the other.
 See `concione-receive'."
   (pcase-exhaustive (concione-messages text)
-    ('(ok nil) (concione-fail (concione--usage) 2))
+    ('(ok nil) (concione-failed (concione--usage) 2))
     (`(ok ,messages)
      (pcase (seq-some (lambda (message) (concione--message-wrong context message)) messages)
        ('nil (let* ((all (lambda () (seq-mapcat (lambda (message) (concione--message-plan context message))
@@ -754,9 +754,9 @@ See `concione-receive'."
                (if (seq-some (lambda (key) (plist-get context key)) '(:yes :confirm :dry))
                    plan
                  (sinopia-effect-reading plan))))
-       (why (concione-fail why 2))))
+       (why (concione-failed why 2))))
     (`(err ,rest)
-     (concione-fail (format "the message does not read: %s" (string-trim rest)) 2))))
+     (concione-failed (format "the message does not read: %s" (string-trim rest)) 2))))
 
 (defun concione--with-file (path parse k)
   "The plan that goes on with K of what PARSE makes of the file at PATH.
@@ -769,7 +769,7 @@ that PARSE refuses, leaves with 2."
            (lambda (read)
              (pcase (pcase read (`(ok ,text) (funcall parse text)))
                (`(ok ,value) (funcall k value))
-               (_ (concione-fail (format "does not read: %s" path) 2))))))))
+               (_ (concione-failed (format "does not read: %s" path) 2))))))))
 
 (defun concione-receive (world input)
   "The plan of the messages that INPUT carries, answered in WORLD.
@@ -802,9 +802,9 @@ leaves with 2 and nothing is done."
                                 :described (list nil))))
              (pcase (concione--functions context forms)
                (`(err ,condition)
-                (concione-fail (format "the functions do not read: %s"
-                                       (error-message-string condition))
-                               2))
+                (concione-failed (format "the functions do not read: %s"
+                                         (error-message-string condition))
+                                 2))
                (`(ok ,functions)
                 (let ((context (append functions context)))
                   (pcase arguments
@@ -815,10 +815,10 @@ leaves with 2 and nothing is done."
                                  (lambda (read)
                                    (pcase read
                                      (`(ok ,text) (concione--sequence context text))
-                                     (_ (concione-fail (concione--usage) 2)))))))
+                                     (_ (concione-failed (concione--usage) 2)))))))
                     (`(,text) (concione--sequence context text))
-                    (_ (concione-fail (concione--usage) 2))))))))))))
-    (_ (concione-fail (concione--usage) 2))))
+                    (_ (concione-failed (concione--usage) 2))))))))))))
+    (_ (concione-failed (concione--usage) 2))))
 
 (provide 'concione)
 ;;; concione.el ends here
