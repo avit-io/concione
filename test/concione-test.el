@@ -1194,6 +1194,23 @@ writes them back after a change."
                                              (lambda (_ _) (concione-live '("push"))) nil world))
                    1))))
 
+(ert-deftest concione-a-verb-removes-what-it-made-however-it-ends ()
+  "Also where a change is said and not made: the rest of the verb is not done, its removal is."
+  (let ((try (lambda (autonomy change &rest argv)
+               (concione-verb-try
+                `(:name "v" :interface "1.0" :autonomy ,autonomy)
+                (lambda (_ _) (unwind-protect (progn (funcall change) (concione-say "after") "done")
+                                (concione-say (concione-ask '("rm" "t")))))
+                argv '(:commands ((("rm" "t") . (ok "removed")) (("push") . (ok "")))))))
+        (push (lambda () (concione-live '("push"))))
+        (write (lambda () (concione-write "/f" "x"))))
+    (should (equal (funcall try 'write push) '("\"done\"\n" "after\nremoved\n" 0)))
+    (should (equal (funcall try 'write push "--dry-run") '("" "would run push\nremoved\n" 0)))
+    (should (equal (funcall try 'write write "--dry-run") '("" "would write /f\nremoved\n" 0)))
+    (should (equal (funcall try 'write push "--predict") '("\"done\"\n" "would run push\nafter\nremoved\n" 0)))
+    (dolist (argv '(nil ("--dry-run") ("--predict")))
+      (should (equal (apply try 'read push argv) '("" "refused, this only reads: run push\nremoved\n" 1))))))
+
 (ert-deftest concione-a-script-of-verbs-keeps-to-the-vocabulary ()
   (let ((file (make-temp-file "verbs" nil ".el")))
     (unwind-protect
