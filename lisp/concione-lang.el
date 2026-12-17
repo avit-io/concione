@@ -40,6 +40,7 @@
 (require 'seq)
 (require 'subr-x)
 (require 'sinopia-steps)
+(require 'concione-turns)
 
 ;;;; What is a call
 
@@ -92,7 +93,7 @@ there is one.  A call that is not written right is an error."
                        (`(called ,name ,words) `(concione-lang--ask :call ',name (list ,@words)))
                        (`(,(or 'verb 'send) ,object ,verb ,words)
                         `(concione-lang--ask :send ,object ,verb (list ,@words)))
-                       (`(fail . ,rest) `(throw 'concione-lang--end (list 'fail ,@rest)))
+                       (`(fail . ,rest) `(concione-turns-end (list 'fail ,@rest)))
                        (`(,what . ,rest) `(concione-lang--ask ,(intern (format ":%s" what)) ,@rest)))))))
          (heads (append concione-lang--own (seq-map #'car (plist-get scope :functions))
                         (concione-lang--verbs form)))
@@ -224,51 +225,27 @@ left out."
 
 ;;;; To run
 
-(defvar concione-lang--asks nil
-  "How the function that runs in this thread asks for the steps of a call.")
+(defvar concione-lang--scope nil
+  "The scope of the function that runs in this thread.")
 
 (defun concione-lang--ask (what &rest arguments)
   "The value of the call WHAT of ARGUMENTS: the function waits here for it."
-  (funcall concione-lang--asks what arguments))
+  (let ((does (plist-get concione-lang--scope what)))
+    (concione-turns-do (lambda (k) (funcall (apply does arguments) k)))))
 
 (defun concione-lang-run (scope form env)
-  "The steps of FORM, as `concione-lang-read' gives it, in SCOPE and ENV.
-A thread runs it, and waits at each call.  The two take turns: what it says is
-in SAID, what it is answered in ANSWER, a list of the value.
-shortcut: if the steps of a call end the plan, its thread waits until Emacs
-exits; end it when the gateway lives in an Emacs that stays open."
-  (lambda (k)
-    (let* ((mutex (make-mutex)) (turn (make-condition-variable mutex))
-           (said nil) (answer nil) (next nil)
-           ;; An object is a variable with its name, and one that is nearer hides it.
-           (env (append env (seq-map (lambda (name) (cons (intern name) (intern name))) (plist-get scope :objects))
-                        ;; The variables are lexical, also when there is none.
-                        '(t)))
-           (ask (lambda (what arguments)
-                  (with-mutex mutex
-                    (setq answer nil said (list 'ask what arguments))
-                    (condition-notify turn t)
-                    (while (null answer) (condition-wait turn))
-                    (car answer)))))
-      (setq next
-            (lambda ()
-              (with-mutex mutex (while (null said) (condition-wait turn)))
-              (pcase-exhaustive (prog1 said (setq said nil))
-                (`(done ,value) (funcall k value))
-                (`(error ,why) (signal (car why) (cdr why)))
-                (`(fail . ,why) (funcall (apply #'sinopia-steps-fail why) k))
-                (`(ask ,what ,arguments)
-                 (funcall (apply (plist-get scope what) arguments)
-                          (lambda (value)
-                            (with-mutex mutex (setq answer (list value)) (condition-notify turn t))
-                            (funcall next)))))))
-      (make-thread (lambda ()
-                     (let* ((concione-lang--asks ask)
-                            (end (catch 'concione-lang--end
-                                   (condition-case why (list 'done (eval form env))
-                                     (error (list 'error why))))))
-                       (with-mutex mutex (setq said end) (condition-notify turn t)))))
-      (funcall next))))
+  "The steps of FORM, as `concione-lang-read' gives it, in SCOPE and ENV."
+  ;; An object is a variable with its name, and one that is nearer hides it.
+  (let ((env (append env (seq-map (lambda (name) (cons (intern name) (intern name))) (plist-get scope :objects))
+                     ;; The variables are lexical, also when there is none.
+                     '(t))))
+    (lambda (k)
+      (concione-turns (lambda () (let ((concione-lang--scope scope)) (eval form env)))
+                      (lambda (end)
+                        (pcase-exhaustive end
+                          (`(done ,value) (funcall k value))
+                          (`(error ,why) (signal (car why) (cdr why)))
+                          (`(fail . ,why) (funcall (apply #'sinopia-steps-fail why) k))))))))
 
 (defun concione-lang-steps (scope form names)
   "The steps that give the value of FORM, a message of SCOPE.

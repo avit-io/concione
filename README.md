@@ -32,6 +32,7 @@ volta, con esempi che si rieseguono (`libro/`, `make libro`).
 | il motore               | questo repository: `lisp/concione.el`                           |
 | ciò che Nix dice a Lisp | `nix/`, un file per cosa; lo legge solo `lisp/concione-self.el` |
 | la lingua               | `lisp/concione-lang.el`: una, dei messaggi e delle funzioni     |
+| un passo che si aspetta | `lisp/concione-turns.el`: lo stesso per le funzioni e per i verbi |
 | il protocollo dei verbi | `lisp/concione-verb.el`: `describe`, `--dry-run`, `--predict`   |
 | i blocchi Org           | `lisp/ob-concione.el`                                           |
 | gli oggetti             | un catalogo, `((shop . "git+ssh://…/shop"))`, di chi lo usa     |
