@@ -162,7 +162,9 @@ tecnologia nuova è una =defun= di chi la usa, e a concione non si chiede niente
 : " "" 0)
 
 Un comando che fallisce finisce il verbo, che dice quale e perché. Chi vuole
-andare avanti prende l'errore con =condition-case= (capitolo 11).
+andare avanti prende l'errore con =condition-case= (capitolo 11). Ciò che il
+verbo ha fatto di temporaneo lo toglie con =unwind-protect=: vale comunque
+finisca, anche a secco.
 
 Un verbo fa comunque una cosa sola, e ne dà il valore: così chi compone vede
 ogni passo, e può usarne uno senza gli altri.

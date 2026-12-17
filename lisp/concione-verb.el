@@ -115,6 +115,19 @@ who watches has seen it."
   "Do STEP, that answers nothing."
   (concione-turns-do (lambda (k) (cons step (funcall k nil)))))
 
+(defvar concione-verb--held nil
+  "What says a change instead of making it, for the verb that runs in this thread.
+It is `sinopia-effect-dry' or `sinopia-effect-reading', or nil if it makes it.")
+
+(defun concione-verb--hold (change)
+  "End the verb if it is held, saying CHANGE, an effect that changes the world.
+It ends as `concione-fail' does, from where the change is: so what the verb
+removes with `unwind-protect' is removed."
+  (when concione-verb--held
+    (pcase-let ((`(,said (exit ,code)) (funcall concione-verb--held (list change))))
+      (concione-verb--done said)
+      (concione-turns-end (list 'held code)))))
+
 (defun concione-verb--steps (function pairs input)
   "The plan that does FUNCTION of PAIRS and INPUT, and gives its value.
 A secret is given as its text, which who calls takes again as a secret."
@@ -126,6 +139,7 @@ A secret is given as its text, which who calls takes again as a secret."
         (list (sinopia-effect-out
                (concione-line (if (sinopia-secret-p value) (sinopia-secret-text value) value)))))
        (`(failed ,text ,code) (concione-failed text code))
+       (`(held ,code) (list (sinopia-effect-exit code)))
        (`(error (concione-command ,code ,_ ,why ,what))
         (concione-failed (format "%s: %s" (concione-verb--shown what)
                                  (if code (concione-why (list 'exit code)) why))))
@@ -147,6 +161,7 @@ A secret is given as its text, which who calls takes again as a secret."
   "What ARGV answers, a command that changes the world.
 What it prints is the story, as it comes.  Dry it is said and not run;
 predicted, the answer is empty."
+  (concione-verb--hold (sinopia-effect-live argv #'ignore))
   (string-trim (concione-verb--answer #'sinopia-effect-live argv)))
 
 (defun concione-read (path)
@@ -155,6 +170,7 @@ predicted, the answer is empty."
 
 (defun concione-write (path text)
   "Write TEXT in the file PATH.  Dry it is said and not written."
+  (concione-verb--hold (sinopia-effect-write path text))
   (concione-verb--done (sinopia-effect-write path text)))
 
 (defun concione-input (secret argv)
@@ -373,13 +389,13 @@ value is what the verb gives.  A verb of `read' is held to reading."
          (concione-verb--with-secret
           verb types pairs
           (lambda (pairs)
-            (let* ((plan (concione-verb--steps function pairs input))
-                   (plan (if (eq (plist-get verb :autonomy) 'read)
-                             (sinopia-effect-reading plan)
-                           plan)))
-              (cond (dry (sinopia-effect-dry plan))
-                    (predict (sinopia-effect-predict plan))
-                    (t plan)))))))))))
+            (let* ((held (cond ((eq (plist-get verb :autonomy) 'read) #'sinopia-effect-reading)
+                               (dry #'sinopia-effect-dry)))
+                   (plan (concione-verb--steps
+                          (lambda (pairs input)
+                            (let ((concione-verb--held held)) (funcall function pairs input)))
+                          pairs input)))
+              (if predict (sinopia-effect-predict plan) plan))))))))))
 
 (defun concione-verb-answer (verbs types input)
   "The plan of a repository whose verbs are VERBS, for INPUT.
