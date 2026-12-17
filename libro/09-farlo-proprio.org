@@ -40,7 +40,7 @@ c'è =bin/verb=, e il verbo è ciò che gli si chiede per primo.
      :gives string)
     . ,(lambda (pairs input)
          (let ((count (or (plist-get (concione-self input) :count) 0)))
-           (concione-give (format "1.0.%s-%s" count (alist-get 'env pairs))))))))
+           (format "1.0.%s-%s" count (alist-get 'env pairs)))))))
 #+end_src
 
 #+begin_src nix :eval no

@@ -23,13 +23,12 @@ chi legge; =:gives= il tipo di ciò che dà. =:autonomy= dice se il verbo
 /legge/ soltanto o se /scrive/, cioè cambia qualcosa: il capitolo 5 mostra
 che cosa ne fa il secco.
 
-Il resto è una funzione dalle parole al piano di Sinopia. Questa dà la
-versione; =concione-give= è il modo di dare un valore.
+Il resto è una funzione dalle parole al valore. Questa dà la versione.
 
 #+begin_src emacs-lisp
-(defun version-plan (pairs _input)
+(defun version-of (pairs _input)
   "The version for the environment of PAIRS."
-  (concione-give (concat "1.0-" (alist-get 'env pairs))))
+  (concat "1.0-" (alist-get 'env pairs)))
 
 (defun try-verb (verb function &rest argv)
   "What VERB, done by FUNCTION, gives when called with ARGV: (OUT ERR CODE)."
@@ -44,7 +43,7 @@ versione; =concione-give= è il modo di dare un valore.
 Le parole arrivano come =PAROLA=VALORE=, come sulla riga di comando.
 
 #+begin_src emacs-lisp
-(try-verb version-verb #'version-plan "env=staging")
+(try-verb version-verb #'version-of "env=staging")
 #+end_src
 
 #+RESULTS:
@@ -55,8 +54,8 @@ Una chiamata sbagliata, una parola che manca o una che il verbo non
 chiede, non fa niente e dice perché: codice 2.
 
 #+begin_src emacs-lisp
-(list (try-verb version-verb #'version-plan)
-      (try-verb version-verb #'version-plan "env=staging" "moon=full"))
+(list (try-verb version-verb #'version-of)
+      (try-verb version-verb #'version-of "env=staging" "moon=full"))
 #+end_src
 
 #+RESULTS:
@@ -70,7 +69,7 @@ Con =describe= un verbo non fa niente: dà la sua interfaccia. È così che
 il gateway sa che cosa chiede e che cosa dà, prima di chiamarlo.
 
 #+begin_src emacs-lisp
-(car (read-from-string (car (try-verb version-verb #'version-plan "describe"))))
+(car (read-from-string (car (try-verb version-verb #'version-of "describe"))))
 #+end_src
 
 #+RESULTS:
@@ -81,7 +80,7 @@ chiama: codice 1. Una parola scritta senza tipo, per esempio:
 
 #+begin_src emacs-lisp
 (try-verb '(:name "v" :interface "1.0" :autonomy read :asks ((env "l'ambiente")))
-          #'version-plan "env=staging")
+          #'version-of "env=staging")
 #+end_src
 
 #+RESULTS:
@@ -92,8 +91,7 @@ chiama: codice 1. Una parola scritta senza tipo, per esempio:
 
 Un verbo che scrive fa i suoi cambiamenti con =concione-live=, e ciò che
 legge con =concione-ask=: è questa distinzione a rendere
-possibile il secco. I comandi stanno in =concione-steps=: ciascuno dà la sua
-risposta dove è chiamato, e il valore della funzione è ciò che il verbo dà. Questo pubblica un'immagine, e dà dove l'ha messa.
+possibile il secco. Questo pubblica un'immagine, e dà dove l'ha messa.
 
 #+begin_src emacs-lisp
 (defconst publish-verb
@@ -102,23 +100,22 @@ risposta dove è chiamato, e il valore della funzione è ciò che il verbo dà. 
     :asks ((version string :doc "la versione"))
     :gives string))
 
-(defconst publish-plan
-  (concione-steps
-   (lambda (pairs _input)
-     (let ((image (concat "registry.example/shop:" (alist-get 'version pairs))))
-       (concione-live (list "docker" "push" image))
-       image))))
+(defun publish (pairs _input)
+  "Publish the image of the version of PAIRS: where it is."
+  (let ((image (concat "registry.example/shop:" (alist-get 'version pairs))))
+    (concione-live (list "docker" "push" image))
+    image))
 #+end_src
 
 #+RESULTS:
-: publish-plan
+: publish
 
 Con =--predict= il verbo non spinge niente: racconta che cosa farebbe e
 dà ciò che darebbe, come se fosse andato bene. È ciò che il gateway gli
 chiede a secco (capitolo 5).
 
 #+begin_src emacs-lisp
-(try-verb publish-verb publish-plan "version=1.0" "--predict")
+(try-verb publish-verb #'publish "version=1.0" "--predict")
 #+end_src
 
 #+RESULTS:
@@ -126,12 +123,12 @@ chiede a secco (capitolo 5).
 : " "would run docker push registry.example/shop:1.0
 : " 0)
 
-Un verbo che dice =read= e prova a scrivere non scrive: il suo piano è
+Un verbo che dice =read= e prova a scrivere non scrive: ciò che fa è
 tenuto a leggere, e il tentativo è un errore suo.
 
 #+begin_src emacs-lisp
 (try-verb (plist-put (copy-sequence publish-verb) :autonomy 'read)
-          publish-plan "version=1.0")
+          #'publish "version=1.0")
 #+end_src
 
 #+RESULTS:
@@ -140,8 +137,8 @@ tenuto a leggere, e il tentativo è un errore suo.
 
 * Comandi che si compongono
 
-In =concione-steps= un comando è un'espressione come le altre, e si compone
-come fa il Lisp: in un =let*=, in un =mapcar=, in una funzione che aiuta. Una
+Un comando dà la sua risposta dove è chiamato. È un'espressione come le
+altre, e si compone come fa il Lisp: in un =let*=, in un =mapcar=, in una funzione che aiuta. Una
 tecnologia nuova è una =defun= di chi la usa, e a concione non si chiede niente:
 
 #+begin_src emacs-lisp
@@ -151,10 +148,9 @@ tecnologia nuova è una =defun= di chi la usa, e a concione non si chiede niente
 
 (concione-verb-try
  '(:name "authors" :interface "1.0" :autonomy read)
- (concione-steps
-  (lambda (_pairs _input)
-    (mapcar (lambda (rev) (shop-git "show" "--no-patch" "--format=%an" rev))
-            (split-string (shop-git "rev-list" "main")))))
+ (lambda (_pairs _input)
+   (mapcar (lambda (rev) (shop-git "show" "--no-patch" "--format=%an" rev))
+           (split-string (shop-git "rev-list" "main"))))
  nil
  '(:commands ((("git" "rev-list" "main") . (ok "aaa\nbbb\n"))
               (("git" "show" "--no-patch" "--format=%an" "aaa") . (ok "Ada\n"))

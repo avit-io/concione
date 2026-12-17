@@ -10,8 +10,8 @@ let
       (concione-verb-main
        `(((:name "version" :interface "1.0" :autonomy read :asks ((env string :doc "where")) :gives string)
           . ,(lambda (pairs input)
-               (concione-give (format "1.0-%s.%s" (alist-get 'env pairs)
-                                      (plist-get (concione-self input) :count)))))))
+               (format "1.0-%s.%s" (alist-get 'env pairs)
+                       (plist-get (concione-self input) :count))))))
     '';
     rev = "0123456789abcdef0123456789abcdef01234567";
     revCount = 12;

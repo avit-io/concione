@@ -7,16 +7,12 @@
 ;; Here Emacs runs a function in a thread of its own.  At `concione-turns-do' it stops, and the
 ;; plan goes on; when the answer comes it is the value of the call, and the function goes on.
 ;; So a step may stand wherever a form is evaluated.  The functions that a message calls
-;; (`concione-lang') and the verbs (`concione-steps') are both run so.
+;; (`concione-lang') and the verbs (`concione-verb') are both run so.
 
 ;;; Code:
 
-(defvar concione-turns--do nil
-  "How what runs in this thread has its steps done; nil where nothing waits.")
-
-(defun concione-turns-p ()
-  "Whether this is run by `concione-turns', and can wait for an answer."
-  (and concione-turns--do t))
+(defvar concione-turns--do (lambda (_) (error "A step is done only inside a verb or a function"))
+  "How what runs in this thread has its steps done.")
 
 (defun concione-turns-do (steps)
   "The value of STEPS, a function from what follows to a plan: it is waited here."

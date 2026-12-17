@@ -55,7 +55,7 @@ non il testo: per una somma, il costruttore coi suoi campi.
 (concione-verb-try
  '(:name "deploy" :interface "1.0" :autonomy read
    :asks ((env environment :doc "dove") (what target :doc "che cosa")))
- (lambda (pairs _input) (concione-give pairs))
+ (lambda (pairs _input) pairs)
  '("env=prod" "what=(branch \"main\")")
  nil nil shop-types)
 #+end_src
@@ -70,7 +70,7 @@ parte, e dice com'è fatto il tipo che voleva.
 #+begin_src emacs-lisp
 (concione-verb-try
  '(:name "deploy" :interface "1.0" :autonomy read :asks ((env environment :doc "dove")))
- (lambda (pairs _input) (concione-give pairs))
+ (lambda (pairs _input) pairs)
  '("env=moon")
  nil nil shop-types)
 #+end_src
