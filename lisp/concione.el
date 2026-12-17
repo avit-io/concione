@@ -16,6 +16,7 @@
 ;;   (let* ((NAME VALUE)...) MESSAGE)       a message with names
 ;;   (catalog)                              what there is
 ;;   (verbs OBJECT :at REF)                 the verbs of OBJECT at REF, and what each says of itself
+;;   (check OBJECT :at REF)                 whether the functions call the verbs OBJECT has at REF
 ;; A VALUE is a text, a name of let*, (pin OBJECT BRANCH), or a message: its answer.  The
 ;; functions are written in the same language, and in Emacs Lisp: see `concione-lang'.
 ;; REF is a branch, a tag or a commit, and it is always said: no branch is taken for granted.
@@ -74,6 +75,7 @@ The examples are of a shop that is in no catalog: what there is, (catalog) says.
    "A message calls a verb of an object, with its words by name.  To find them, in order:\n"
    "  concione '(catalog)'                      the objects, and the functions with their words\n"
    "  concione '(verbs shop :at \"main\")'        the verbs of the object shop, and the words each asks\n"
+   "  concione '(check shop :at \"main\")'        whether the functions call them rightly\n"
    "  concione '(shop/version :at \"main\" :env \"prod\")'\n"
    "                                            the verb version of shop, with its word env\n"
    "\n"
@@ -373,6 +375,15 @@ name, and where the repository is built."
   (concione--said context verb url rev
                   (lambda (built said) (funcall k (cdr (assoc verb said)) built))))
 
+(defun concione--reason (name reason types)
+  "REASON, as `concione-verb-call-wrong' gives it of the verb NAME, said.
+TYPES are those of the verb."
+  (pcase-exhaustive reason
+    (`(missing-word ,word) (format "%s: %s is missing" name word))
+    (`(unknown-word ,word) (format "%s: it does not ask %s" name word))
+    (`(not-of-type ,word ,text ,type)
+     (format "%s: %s=%s is not %s%s" name word text type (concione-type-shape type types)))))
+
 (defun concione--call-wrong (name at interface pairs)
   "Why PAIRS do not call the verb NAME, which says INTERFACE of itself, or nil.
 It is said with every word the verb asks, and how the message at AT is written.
@@ -384,12 +395,7 @@ A value that is not known yet is `later'."
            (texts (remq secret asks)))
       (string-join
        (append
-        (list (pcase-exhaustive reason
-                (`(missing-word ,word) (format "%s: %s is missing: it was not started" name word))
-                (`(unknown-word ,word) (format "%s: it does not ask %s: it was not started" name word))
-                (`(not-of-type ,word ,text ,type)
-                 (format "%s: %s=%s is not %s%s: it was not started" name word text type
-                         (concione-type-shape type (plist-get interface :types))))))
+        (list (concat (concione--reason name reason (plist-get interface :types)) ": it was not started"))
         (seq-map (lambda (word)
                    (format "  %s, %s%s" (car word) (if (eq word secret) "a secret" (concione-verb-word-type word))
                            (pcase (plist-get (cddr word) :doc) ('nil "") (doc (concat ": " doc)))))
@@ -528,30 +534,75 @@ on BRANCH meanwhile."
         (url (concione--commit object url branch 1
                                (lambda (rev) (concione--then context (list 'pin (intern object) branch) 'answered rev k))))))))
 
+(defun concione--said-now (context object at k)
+  "The plan that goes on with K of what the verbs of OBJECT say at AT.
+AT is a branch, a tag or a commit of OBJECT of CONTEXT.  K takes an alist from
+the name of each verb to its interface.  Nothing of the object is run for it:
+what it says of itself was written as it was built, closed off from the world."
+  (pcase (cdr (assoc object (plist-get context :objects)))
+    ('nil (concione-fail (format "%s: not in the catalog" object) 2))
+    (url (concione--commit
+          object url at 2
+          (lambda (rev)
+            (concione--said context object url rev (lambda (_built said) (funcall k said))))))))
+
 (defun concione-verbs (context object at)
   "The plan that says the verbs of OBJECT of CONTEXT at AT, one a line.
-They are to be read back.  AT is a branch, a tag or a commit.  Each is
-\(verb OBJECT/VERB INTERFACE), with what the verb says of itself at the commit
-at which AT is now; one whose description this gateway does not speak to is
-\(verb OBJECT/VERB (wrong WHY)).  Nothing of the object is run for it: what it
-says of itself was written as it was built, closed off from the world."
+They are to be read back.  Each is (verb OBJECT/VERB INTERFACE), with what the
+verb says of itself at the commit at which AT is now; one whose description this
+gateway does not speak to is (verb OBJECT/VERB (wrong WHY))."
   (let ((object (format "%s" object)))
-    (pcase (cdr (assoc object (plist-get context :objects)))
-      ('nil (concione-fail (format "%s: not in the catalog" object) 2))
-      (url
-       (concione--commit
-        object url at 2
-        (lambda (rev)
-          (concione--said
-           context object url rev
-           (lambda (_built said)
-             (seq-map (pcase-lambda (`(,name . ,interface))
-                        (sinopia-effect-out
-                         (concione-line (list 'verb (intern (concat object "/" name))
-                                              (pcase (concione--interface-wrong interface)
-                                                ('nil interface)
-                                                (why (list 'wrong why)))))))
-                      said)))))))))
+    (concione--said-now
+     context object at
+     (lambda (said)
+       (seq-map (pcase-lambda (`(,name . ,interface))
+                  (sinopia-effect-out
+                   (concione-line (list 'verb (intern (concat object "/" name))
+                                        (pcase (concione--interface-wrong interface)
+                                          ('nil interface)
+                                          (why (list 'wrong why)))))))
+                said)))))
+
+(defun concione-check (context object at)
+  "The plan that says whether the functions of CONTEXT call OBJECT rightly at AT.
+Each call written (OBJECT/VERB ...) is held against what the verbs say of
+themselves there: the verb is one, it asks those words and no others, and a text
+written in the function is of its type.  Any other value is not known.  A call
+with `send' is not looked at: its object is known only as it runs.  If all are
+right, how many they are is the value; else each that is wrong is said, and it
+ends with 1.  Nothing is run."
+  (let ((object (format "%s" object)))
+    (concione--said-now
+     context object at
+     (lambda (said)
+       (let* ((calls (seq-mapcat
+                      (pcase-lambda (`(,function ,_ ,_ (,_ . ,calls)))
+                        (seq-keep (lambda (call)
+                                    (pcase call (`(verb ,(pred (equal object)) ,verb ,words) (list function verb words))))
+                                  calls))
+                      (plist-get context :functions)))
+              (wrong (seq-keep
+                      (pcase-lambda (`(,function ,verb ,words))
+                        (let ((name (concat object "/" verb))
+                              (interface (cdr (assoc verb said))))
+                          (when-let* ((why (if-let* ((why (or (concione--interface-wrong interface)
+                                                        ;; Else what cannot be held against would pass for right.
+                                                        (concione-verb--wrong interface (plist-get interface :types)))))
+                                                 (format "%s: %s" name why)
+                                             (when-let* ((reason (concione-verb-call-wrong interface (concione--known words))))
+                                               (concione--reason name reason (plist-get interface :types))))))
+                            (format "%s: %s" function why))))
+                      calls)))
+         (if wrong (concione-fail (string-join wrong "\n"))
+           (list (sinopia-effect-out (concione-line `(done (:calls ,(length calls))))))))))))
+
+(defun concione--known (words)
+  "The pairs of WORDS, :WORD FORM..., as known before they run, without :at.
+A text is itself; any other form is `later'."
+  (seq-keep (pcase-lambda (`(,word ,form))
+              (unless (eq word :at)
+                (cons (intern (substring (symbol-name word) 1)) (if (stringp form) form 'later))))
+            (seq-split words 2)))
 
 (defun concione-wait (context seconds)
   "The steps that wait SECONDS; dry, they say they would, and do not wait."
@@ -629,7 +680,7 @@ It is of a message if MESSAGE, or of a function of the file."
 (defun concione--functions (context forms)
   "What the functions that FORMS have are, in CONTEXT: a result, a plist.
 :functions are the `cl-defun's, which a message calls by their words: each
-\(NAME ARGS DOC BODY), BODY with its macros expanded.  The other forms are
+\(NAME ARGS DOC BODY), BODY as `concione-lang-read' gives it.  The other forms are
 evaluated, in order: a `defun' is a function of Emacs, and speaks to no object.
 Each is checked before anything is done."
   (sinopia-try
@@ -694,10 +745,10 @@ It is what is seen without asking anything.  A line of the catalog sent back is
 told how its thing is called."
   (pcase message
     ('(catalog) nil)
-    (`(verbs ,object . ,words)
+    (`(,(and what (or 'verbs 'check)) ,object . ,words)
      (cond ((not (assoc (format "%s" object) (plist-get context :objects))) (format "%s: not in the catalog" object))
            ((not (pcase words (`(:at ,(pred stringp)) t)))
-            (format "verbs %s: says no :at, as (verbs %s :at \"BRANCH\")" object object))))
+            (format "%s %s: says no :at, as (%s %s :at \"BRANCH\")" what object what object))))
     ((and `(cl-defun ,name . ,_) (let (and function (pred identity)) (assq name (plist-get context :functions))))
      (format "cl-defun: a line of the catalog; a function is called by its name: %s" (concione--called function)))
     ((and `(object ,name . ,_) (guard (assoc (format "%s" name) (plist-get context :objects))))
@@ -711,6 +762,7 @@ The answer of a verb is its step; any other value is said at the end."
   (pcase message
     ('(catalog) (list (sinopia-effect-out (concione--catalog context))))
     (`(verbs ,object :at ,at) (concione-verbs context object at))
+    (`(check ,object :at ,at) (concione-check context object at))
     (_
      ;; An error before the first step is a wrong message; after it, the step says it.
      (pcase (sinopia-try
@@ -743,7 +795,7 @@ See `concione-receive'."
        ('nil (let* ((all (lambda () (seq-mapcat (lambda (message) (concione--message-plan context message))
                                                 messages)))
                     (asked (seq-mapcat (lambda (message)
-                                         (unless (memq (car message) '(catalog verbs))
+                                         (unless (memq (car message) '(catalog verbs check))
                                            (concione-lang-asked message (concione--scope context t))))
                                        messages))
                     ;; Many calls are checked before the first is made; one is checked as it is

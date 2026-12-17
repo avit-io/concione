@@ -1093,6 +1093,42 @@ itself is there, every verb, and nothing of the repository is run."
                          (concione--built-argv "git+ssh://git.example/shop" (concione-test--rev-of nil)))))
     (should (equal (nth 2 (concione-test--receive "(verbs moon :at \"main\")" world)) 2))))
 
+(ert-deftest concione-check-holds-the-functions-against-the-verbs ()
+  (let* ((shop (concione-world-object
+                "shop"
+                '((:name "build" :autonomy write
+                   :asks ((env env :doc "") (access string :doc "" :secret t))
+                   :types ((env (staging) (prod)))))
+                 '((:name "odd" :autonomy read :asks ((env moon :doc ""))))))
+         (check (lambda (functions &optional message)
+                  (concione-world (or message "(check shop :at \"main\")") :objects (list shop) :functions functions))))
+    ;; Words that are known only as it runs are right; a call in another is looked at too.
+    (should (equal (funcall check "(cl-defun a (&key at env key)
+                                     (list (shop/build :at at :env env :access key)
+                                           (mapcar (lambda (e) (shop/build :at at :env e :access key)) '(1))))
+                                   (cl-defun b (&key s at) (send s 'moon :at at))
+                                   (cl-defun c (&key at key) (shop/build :at at :env \"prod\" :access key))")
+                   '("(done (:calls 3))\n" "" 0)))
+    ;; Every one that is wrong is said, not the first alone.
+    (should (equal (funcall check "(cl-defun a (&key at) (shop/biuld :at at))
+                                   (cl-defun b (&key at) (shop/build :at at :env \"prod\"))
+                                   (cl-defun c (&key at key) (shop/build :at at :env \"prod\" :access key :moon \"1\"))
+                                   (cl-defun d (&key at key) (shop/build :at at :env \"moon\" :access key))
+                                   (cl-defun e (&key at) (shop/odd :at at :env at))")
+                   (list "" (concat "a: shop/biuld: is not a verb that the repository has at that commit\n"
+                                    "b: shop/build: access is missing\n"
+                                    "c: shop/build: it does not ask moon\n"
+                                    "d: shop/build: env=moon is not env"
+                                    (concione-type-shape 'env '((env (staging) (prod)))) "\n"
+                                    "e: shop/odd: " (concione-type-wrong '(moon) nil) "\n")
+                         1)))
+    (should (equal (funcall check "" "(check shop)")
+                   '("" "check shop: says no :at, as (check shop :at \"BRANCH\")\n" 2)))
+    (should (equal (funcall check "" "(check moon :at \"main\")") '("" "moon: not in the catalog\n" 2)))
+    ;; An object that is not there needs no asking: the file does not read.
+    (should (equal (funcall check "(cl-defun a (&key at) (shpo/build :at at))" "(catalog)")
+                   '("" "the functions do not read: a: shpo/build: not in the catalog\n" 2)))))
+
 (ert-deftest concione-help-says-how-and-what-it-says-is-right ()
   "--help answers on the standard output, with 0; a wrong call is told the same, with 2."
   (pcase-let ((`(,out ,err ,code) (concione-test--receive nil nil '("--help"))))
@@ -1108,7 +1144,7 @@ itself is there, every verb, and nothing of the repository is run."
         (let ((message (car (read-from-string (match-string 1 out)))))
           (setq start (match-end 0) shown (1+ shown))
           (should-not (concione--message-wrong context message))))
-      (should (= shown 6)))))
+      (should (= shown 7)))))
 
 (ert-deftest concione-no-branch-is-taken-for-granted ()
   "A message to an object, a list of verbs and a send all say their at: a wrong call, else."

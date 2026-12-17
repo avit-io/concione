@@ -12,6 +12,7 @@ Dalla riga di comando, con il =concione= di chi l'ha fatto suo:
 #+begin_src sh :eval no
 concione '(catalog)'                          # che cosa c'è
 concione '(verbs shop :at "main")'         # che cosa sa fare shop
+concione '(check shop :at "main")'         # le funzioni lo chiamano bene?
 concione '(shop/version :at "main" :env "staging")'   # chiederglielo
 concione --help                               # come si chiama, con esempi
 #+end_src

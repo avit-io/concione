@@ -9,6 +9,7 @@ secco, e una scrittura si legge come la sua previsione.
 ```sh
 concione '(catalog)'                                       # che cosa c'è
 concione '(verbs shop :at "main")'                      # i verbi di un oggetto, e che cosa dicono di sé
+concione '(check shop :at "main")'                      # le funzioni chiamano bene i suoi verbi?
 concione '(shop/version :at "main" :env "staging")' # un verbo di un oggetto
 concione --dry-run '(shop/build :at "main" :version (shop/version :at "main" :env "prod"))'  # la risposta di uno nell'altro
 concione --dry-run '(ship :service "shop" :env "prod")'     # una funzione, a secco

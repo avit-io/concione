@@ -59,9 +59,9 @@ Per aspettare qualcosa si gira con =while=. Una funzione può anche
 richiamare sé stessa, ma ogni giro sta dentro il precedente: oltre qualche
 decina Emacs si ferma.
 
-Il file è guardato tutto quando si legge. Una chiamata senza =:at=, o con
-una parola che l'altra funzione non chiede, è detta prima di fare
-qualunque cosa, e non a metà giro:
+Il file è guardato tutto quando si legge. Una chiamata senza =:at=, a un
+oggetto che non è nel catalogo, o con una parola che l'altra funzione non
+chiede, è detta prima di fare qualunque cosa, e non a metà giro:
 
 #+begin_src emacs-lisp
 (concione-world "(catalog)" :functions
@@ -72,6 +72,35 @@ qualunque cosa, e non a metà giro:
 #+RESULTS:
 : ("" "the functions do not read: versions: shop/version: says no :at, a branch, a tag or a commit, as :at \"BRANCH\"
 : " 2)
+
+I verbi invece li sa solo l'oggetto, a un commit: glieli si chiede con
+=check=, e ogni chiamata scritta =OGGETTO/VERBO= è confrontata con ciò che
+i verbi dicono di sé. Non se ne esegue nessuno, e gli errori escono tutti
+insieme:
+
+#+begin_src emacs-lisp
+(let ((shop (concione-world-object
+             "shop"
+             '((:name "version" :autonomy read :gives string
+                :asks ((env string :doc "l'ambiente"))))))
+      (check "(check shop :at \"main\")"))
+  (list (concione-world check :objects (list shop) :functions
+                        "(cl-defun good (&key at env) (shop/version :at at :env env))")
+        (concione-world check :objects (list shop) :functions
+                        "(cl-defun typo (&key at env) (shop/versoin :at at :env env))
+                         (cl-defun short (&key at) (shop/version :at at))")))
+#+end_src
+
+#+RESULTS:
+: (("(done (:calls 1))
+: " "" 0) ("" "typo: shop/versoin: is not a verb that the repository has at that commit
+: short: shop/version: env is missing
+: " 1))
+
+Con un ramo, =(check shop :at "feat/x")= dice prima del merge se quel ramo
+rompe le funzioni. Non guarda le chiamate con =send= e l'oggetto di =pin=,
+che possono essere valori, e di un valore che non è un testo scritto lì
+non dice se è giusto.
 
 Un =defun= è una funzione di Emacs e aiuta le altre, chiamata come
 sempre: =(branch-of env)=. Non parla agli oggetti, e un messaggio non la

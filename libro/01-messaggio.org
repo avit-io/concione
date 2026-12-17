@@ -38,7 +38,7 @@ commenti. Ciò che non si legge è un errore, e dice da dove:
 
 * A chi va
 
-Un messaggio ha cinque forme, e il gateway sa sempre a chi va:
+Un messaggio ha sei forme, e il gateway sa sempre a chi va:
 
 | messaggio                                 | va a                                            |
 |-------------------------------------------+-------------------------------------------------|
@@ -47,6 +47,7 @@ Un messaggio ha cinque forme, e il gateway sa sempre a chi va:
 | =(let* ((NOME VALORE)...) MESSAGGIO)=     | a chi va MESSAGGIO, che usa i nomi              |
 | =(catalog)=                               | che cosa c'è: oggetti e funzioni                |
 | =(verbs OGGETTO :at RIF)=                 | i verbi di un oggetto a RIF, e che cosa dicono di sé |
+| =(check OGGETTO :at RIF)=                 | nessun verbo: se le funzioni li chiamano bene (capitolo 7) |
 
 RIF è un ramo, un tag o un commit, e si dice sempre: nessun ramo è dato per
 scontato. Un messaggio a un oggetto senza =:at= è sbagliato, codice 2, e il
@@ -173,7 +174,7 @@ parola, una cosa che non è una chiamata: niente parte, e il codice è 2.
 
 #+RESULTS:
 : (("" "delete-file: not in the catalog
-: " 2) ("" "moon/version: not in the catalog
+: " 2) ("" "moon/version: says no :at, a branch, a tag or a commit, as :at \"BRANCH\"
 : " 2) ("" "shop/version: (at . \"main\") is not a word: write :at \"main\"
 : " 2) ("" "\"shop\": not a message
 : " 2))

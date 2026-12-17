@@ -79,15 +79,16 @@ One of (send OBJECT VERB WORDS), (pin OBJECT BRANCH), (wait SECONDS),
   (seq-filter (lambda (atom) (and atom (concione-lang--verb atom))) (flatten-tree form)))
 
 (defun concione-lang-read (scope form)
-  "FORM, of a function of SCOPE, as Emacs runs it: (FORM . SPEAKS).
-Each call is a macro, that becomes `concione-lang--ask'; SPEAKS is whether
-there is one.  A call that is not written right is an error."
-  (let* ((speaks nil)
+  "FORM, of a function of SCOPE, as Emacs runs it: (FORM . CALLS).
+Each call is a macro, that becomes `concione-lang--ask'; CALLS are those there
+are, as `concione-lang--call' gives them, in the order they are written.  A call
+that is not written right, or to an object that is not there, is an error."
+  (let* ((calls nil)
          (asks (lambda (head)
                  (lambda (&rest rest)
                    (let ((call (concione-lang--call scope (cons head rest))))
                      (when-let* ((why (concione-lang--call-wrong scope call))) (error "%s" why))
-                     (setq speaks t)
+                     (push call calls)
                      (pcase call
                        (`(called ,name ,words) `(concione-lang--ask :call ',name (list ,@words)))
                        (`(,(or 'verb 'send) ,object ,verb ,words)
@@ -97,7 +98,7 @@ there is one.  A call that is not written right is an error."
          (heads (append concione-lang--own (seq-map #'car (plist-get scope :functions))
                         (concione-lang--verbs form)))
          (form (macroexpand-all form (seq-map (lambda (head) (cons head (funcall asks head))) heads))))
-    (cons form speaks)))
+    (cons form (nreverse calls))))
 
 ;;;; What is wrong, before anything is run
 
@@ -129,9 +130,9 @@ One written alone must be said; one written (WORD DEFAULT) may be left out."
                  " ")))
 
 (defun concione-lang--call-wrong (scope call)
-  "Why the words of CALL are not right in SCOPE, or nil.
-The words of a verb are the verb's to say: here only that they are words, and
-that :at is among them."
+  "Why CALL is not right in SCOPE, or nil.
+Its object is in the catalog.  The verbs of an object and their words are the
+object's to say: here only that they are words, and that :at is among them."
   (pcase call
     (`(wrong (,head . ,_))
      (format "%S is not a call: %s" (cadr call)
@@ -152,7 +153,10 @@ that :at is among them."
     (`(,(or 'verb 'send) ,object ,verb ,words)
      (when-let* ((why (or (concione-lang--words-wrong words)
                           (unless (plist-member words :at)
-                            "says no :at, a branch, a tag or a commit, as :at \"BRANCH\""))))
+                            "says no :at, a branch, a tag or a commit, as :at \"BRANCH\"")
+                          ;; The object of a `send' is a value: it is known as it runs.
+                          (unless (or (eq (car call) 'send) (member object (plist-get scope :objects)))
+                            "not in the catalog"))))
        (if (eq (car call) 'verb) (format "%s/%s: %s" object verb why)
          (format "(send %S %S ...): %s" object verb why))))))
 
@@ -178,11 +182,7 @@ NAMES are those that a `let*' around it gives."
           (if (member (symbol-name object) (plist-get scope :objects))
               (concione-lang-message-wrong scope branch names)
             (format "%s: not in the catalog" object)))
-         ((and `(verb ,object ,_ ,words) call)
-          (cond ((not (member object (plist-get scope :objects))) (format "%s: not in the catalog" (car form)))
-                ((concione-lang--call-wrong scope call))
-                (t (funcall each (concione-lang--values words) names))))
-         ((and `(called ,_ ,words) call)
+         ((and (or `(verb ,_ ,_ ,words) `(called ,_ ,words)) call)
           (or (concione-lang--call-wrong scope call) (funcall each (concione-lang--values words) names)))
          (_ (if (symbolp (car form)) (format "%s: not in the catalog" (car form)) (format "%S: not a message" form))))))))
 
