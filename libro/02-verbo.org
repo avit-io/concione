@@ -92,7 +92,8 @@ chiama: codice 1. Una parola scritta senza tipo, per esempio:
 
 Un verbo che scrive fa i suoi cambiamenti con =concione-live=, e ciò che
 legge con =concione-ask=: è questa distinzione a rendere
-possibile il secco. Questo pubblica un'immagine, e dà dove l'ha messa.
+possibile il secco. I comandi stanno in =concione-steps=: ciascuno dà la sua
+risposta dove è chiamato, e il valore della funzione è ciò che il verbo dà. Questo pubblica un'immagine, e dà dove l'ha messa.
 
 #+begin_src emacs-lisp
 (defconst publish-verb
@@ -101,11 +102,12 @@ possibile il secco. Questo pubblica un'immagine, e dà dove l'ha messa.
     :asks ((version string :doc "la versione"))
     :gives string))
 
-(defun publish-plan (pairs _input)
-  "Push the image of the version of PAIRS, and give where it is."
-  (let ((image (concat "registry.example/shop:" (alist-get 'version pairs))))
-    (concione-live (list "docker" "push" image)
-                   (lambda (_pushed) (concione-give image)))))
+(defconst publish-plan
+  (concione-steps
+   (lambda (pairs _input)
+     (let ((image (concat "registry.example/shop:" (alist-get 'version pairs))))
+       (concione-live (list "docker" "push" image))
+       image))))
 #+end_src
 
 #+RESULTS:
@@ -116,7 +118,7 @@ dà ciò che darebbe, come se fosse andato bene. È ciò che il gateway gli
 chiede a secco (capitolo 5).
 
 #+begin_src emacs-lisp
-(try-verb publish-verb #'publish-plan "version=1.0" "--predict")
+(try-verb publish-verb publish-plan "version=1.0" "--predict")
 #+end_src
 
 #+RESULTS:
@@ -129,12 +131,45 @@ tenuto a leggere, e il tentativo è un errore suo.
 
 #+begin_src emacs-lisp
 (try-verb (plist-put (copy-sequence publish-verb) :autonomy 'read)
-          #'publish-plan "version=1.0")
+          publish-plan "version=1.0")
 #+end_src
 
 #+RESULTS:
 : ("" "refused, this only reads: run docker push registry.example/shop:1.0
 : " 1)
+
+* Comandi che si compongono
+
+In =concione-steps= un comando è un'espressione come le altre, e si compone
+come fa il Lisp: in un =let*=, in un =mapcar=, in una funzione che aiuta. Una
+tecnologia nuova è una =defun= di chi la usa, e a concione non si chiede niente:
+
+#+begin_src emacs-lisp
+(defun shop-git (&rest words)
+  "What git answers to WORDS."
+  (concione-ask (cons "git" words)))
+
+(concione-verb-try
+ '(:name "authors" :interface "1.0" :autonomy read)
+ (concione-steps
+  (lambda (_pairs _input)
+    (mapcar (lambda (rev) (shop-git "show" "--no-patch" "--format=%an" rev))
+            (split-string (shop-git "rev-list" "main")))))
+ nil
+ '(:commands ((("git" "rev-list" "main") . (ok "aaa\nbbb\n"))
+              (("git" "show" "--no-patch" "--format=%an" "aaa") . (ok "Ada\n"))
+              (("git" "show" "--no-patch" "--format=%an" "bbb") . (ok "Grace\n")))))
+#+end_src
+
+#+RESULTS:
+: ("(\"Ada\" \"Grace\")
+: " "" 0)
+
+Un comando che fallisce finisce il verbo, che dice quale e perché. Chi vuole
+andare avanti prende l'errore con =condition-case= (capitolo 11).
+
+Un verbo fa comunque una cosa sola, e ne dà il valore: così chi compone vede
+ogni passo, e può usarne uno senza gli altri.
 
 * Ciò che non sa
 

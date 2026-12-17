@@ -1160,6 +1160,42 @@ writes them back after a change."
   (pcase-dolist (`(,function . ,arity) concione-verb-vocabulary)
     (should (equal (cons function (func-arity function)) (cons function arity)))))
 
+(ert-deftest concione-the-steps-of-a-verb-compose-as-lisp-does ()
+  (let* ((git (lambda (&rest words) (concione-ask (cons "git" words))))
+         (world '(:commands ((("git" "a") . (ok "1\n")) (("git" "b") . (ok "2\n")) (("git" "1" "2") . (ok "3"))
+                             (("git" "no") . (err (exit 7 "" "why\n"))) (("push") . (ok "pushed"))
+                             ((input "SECRET" ("enter")) . (ok "in"))
+                             ((input "SECRET" ("shut")) . (err (exit 1 "" ""))))
+                  :files (("/f" . "text"))))
+         (try (lambda (function &rest argv)
+                (concione-verb-try '(:name "v" :interface "1.0" :autonomy write) (concione-steps function) argv world)))
+         (secret (lambda (word) (concione-input (sinopia-secret "s" "SECRET") (list word)))))
+    ;; In a `mapcar', in a function that helps, the answer of one in another.
+    (should (equal (funcall try (lambda (_ _) (apply git (mapcar git '("a" "b"))))) '("\"3\"\n" "" 0)))
+    (should (equal (funcall try (lambda (_ _) (concione-say "now") (concione-read "/f"))) '("\"text\"\n" "now\n" 0)))
+    (should (equal (funcall try (lambda (_ _) (concione-write "/g" "new") (concione-read "/g"))) '("\"new\"\n" "" 0)))
+    (should (equal (funcall try (lambda (_ _) (concione-ask (funcall secret "enter")))) '("\"in\"\n" "" 0)))
+    ;; Dry, a change is said and not made.
+    (should (equal (funcall try (lambda (_ _) (concione-live '("moon")) "done") "--predict")
+                   '("\"done\"\n" "would run moon\n" 0)))
+    ;; What fails ends the verb and is said, without its secret; or it is caught.
+    (should (equal (funcall try (lambda (_ _) (funcall git "no") (funcall git "a")))
+                   '("" "why\ngit no: it exits with 7\n" 1)))
+    (should (equal (funcall try (lambda (_ _) (concione-ask (funcall secret "shut")))) '("" "shut: it exits with 1\n" 1)))
+    (should (string-match-p "\\`/no: " (nth 1 (funcall try (lambda (_ _) (concione-read "/no"))))))
+    (should (equal (car (funcall try (lambda (_ _) (condition-case why (funcall git "no") (concione-command (nth 1 why))))))
+                   "7\n"))
+    ;; The end is the end, from any depth, also where errors are ignored.
+    (should (equal (funcall try (lambda (_ _) (ignore-errors (mapc (lambda (_) (concione-fail "stop" 2)) '(1))) 1))
+                   '("" "stop\n" 2)))
+    ;; Neither way is taken for the other.
+    (should-error (concione-ask '("git" "a")))
+    (should-error (funcall try (lambda (_ _) (concione-ask '("git" "a") #'concione-give))))
+    ;; A verb that says it reads is held to it.
+    (should (equal (nth 2 (concione-verb-try '(:name "v" :interface "1.0" :autonomy read)
+                                             (concione-steps (lambda (_ _) (concione-live '("push")))) nil world))
+                   1))))
+
 (ert-deftest concione-a-script-of-verbs-keeps-to-the-vocabulary ()
   (let ((file (make-temp-file "verbs" nil ".el")))
     (unwind-protect
