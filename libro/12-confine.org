@@ -1,0 +1,261 @@
+#+title: Il lock e la delega
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+* Due modi di appoggiarsi
+
+Un repository si appoggia ad altro in due modi, e non vanno confusi.
+
+Ciò che gli serve per /farsi/, le librerie e gli strumenti, lo tiene
+fermo: sta nel suo =flake.lock=, a un commit, e cambia solo quando il
+repository lo decide. Anche il motore dei suoi verbi è fra queste.
+
+Ciò che /chiede a un altro/ non lo tiene fermo. =shop= non sa come
+=infra= scrive le sue versioni: glielo chiede, con un messaggio, e
+=infra= risponde per sé. Questa è una delega, e sta fuori dal lock.
+
+#+begin_src emacs-lisp
+(defconst infra
+  (concione-world-object
+   "infra"
+   '((:name "tag" :autonomy read :gives string
+      :asks ((place string :doc "il posto")))
+     (("place=shop") . "1.4"))))
+
+(defconst declared
+  "(cl-defun declared (&key place)
+     \"What PLACE declares, as infra says it now.\"
+     (infra/tag :at (pin infra \"main\") :place place))")
+
+(concione-world "(declared :place \"shop\")"
+                :objects (list infra) :functions declared)
+#+end_src
+
+#+RESULTS:
+: ("(step (pin infra \"main\") (answered \"0000000000000000000000000000000000000000\"))
+: (step (infra/tag :place \"shop\") (at \"0000000000000000000000000000000000000000\") (answered \"1.4\"))
+: (done \"1.4\")
+: " "declared :place \"shop\"
+: ├─ pin infra \"main\" → \"0000000000000000000000000000000000000000\"
+: ├─ infra/tag :place \"shop\" @0000000 → \"1.4\"
+: └─ done \"1.4\"
+: " 0)
+
+La funzione non ha =infra= in nessun lock: nomina il suo ramo, e il
+passo dice a che commit ha risposto.
+
+| che cosa                    | dove sta     | quando cambia               |
+|-----------------------------+--------------+-----------------------------|
+| librerie, strumenti         | nel lock     | quando il repository vuole  |
+| ciò che un altro sa fare    | in un verbo  | quando l'altro cambia       |
+| come stanno le cose adesso  | nel mondo    | sempre                      |
+
+* Perché la delega non sta nel lock
+
+Il verbo =infra/tag= sa come sono fatti i file di =infra=. Se =infra=
+cambia la forma dei suoi file, cambia il verbo nello stesso commit: chi
+chiama non se ne accorge. È ciò per cui si delega.
+
+Se =shop= tenesse =infra= nel suo lock, avrebbe il verbo di ieri e i file
+di oggi. Il lock ferma il codice, non il mondo: la forma dell'altro
+repository può essere cambiata lo stesso, e il lock lo nasconde soltanto.
+
+Per questo chi delega nomina un ramo, e il gateway ne fa un commit in
+quel momento (capitolo 6): il verbo e i file che legge sono dello stesso
+commit, quello di adesso. Si può nominare un commit, per rileggere un
+giro passato; ma ciò che un verbo chiede fuori dal repository, a un
+cluster o a un registro, è com'è adesso comunque.
+
+* Gli oggetti non si conoscono
+
+Un verbo non chiama un altro oggetto, e non sa chi lo chiama. =infra=
+non sa di =shop=, né =shop= di =infra=: li lega una funzione (capitolo
+7), che sta con chi compone, e solo lì. È una regola: nessun controllo
+la tiene.
+
+È ciò che tiene il disegno in piedi. Se ogni repository avesse gli altri
+fra le sue dipendenze, ognuno si muoverebbe quando si muove un altro, e
+nessuno saprebbe più chi dipende da chi.
+
+* Che cosa è garantito, e quando
+
+| che cosa                                  | quando                     |
+|-------------------------------------------+----------------------------|
+| le librerie di un repository              | prima: il lock             |
+| il verbo c'è, a quel commit               | alla chiamata              |
+| le parole hanno il tipo chiesto           | alla chiamata (capitolo 3) |
+| ciò che torna ha il tipo detto            | alla chiamata              |
+| il verbo legge, o scrive                  | alla chiamata (capitolo 5) |
+| che il verbo faccia ciò che dice          | mai: ne risponde chi lo ha |
+
+Fra due repository c'è dunque un'interfaccia vera, con i suoi tipi. Ma
+si controlla tardi: quando si parla, non prima.
+
+=infra= cambia: il verbo ora si chiama =version=. La funzione è quella di
+prima, e nessuno l'ha toccata.
+
+#+begin_src emacs-lisp
+(defconst infra-after
+  (concione-world-object
+   "infra"
+   '((:name "version" :autonomy read :gives string
+      :asks ((place string :doc "il posto")))
+     (("place=shop") . "1.4"))))
+
+(concione-world "(declared :place \"shop\")"
+                :objects (list infra-after) :functions declared)
+#+end_src
+
+#+RESULTS:
+: ("(step (pin infra \"main\") (answered \"0000000000000000000000000000000000000000\"))
+: " "declared :place \"shop\"
+: ├─ pin infra \"main\" → \"0000000000000000000000000000000000000000\"
+: infra/tag: is not a verb that the repository has at that commit, nor one it says has left: the repository broke what it offers, or the name is wrong
+: " 1)
+
+Lo stesso se il verbo c'è ancora, ma la parola ha cambiato nome, o ciò
+che dà non è più del tipo che dice:
+
+#+begin_src emacs-lisp
+(list
+ (concione-world
+  "(declared :place \"shop\")" :functions declared
+  :objects (list (concione-world-object
+                  "infra"
+                  '((:name "tag" :autonomy read :gives string
+                     :asks ((where string :doc "il posto")))
+                    (("where=shop") . "1.4")))))
+ (concione-world
+  "(declared :place \"shop\")" :functions declared
+  :objects (list (concione-world-object
+                  "infra"
+                  '((:name "tag" :autonomy read :gives nat
+                     :asks ((place string :doc "il posto")))
+                    (("place=shop") . "1.4"))))))
+#+end_src
+
+#+RESULTS:
+#+begin_example
+(("(step (pin infra \"main\") (answered \"0000000000000000000000000000000000000000\"))
+" "declared :place \"shop\"
+├─ pin infra \"main\" → \"0000000000000000000000000000000000000000\"
+infra/tag: it does not ask place: it was not started; who calls is to mend it
+  where, string: il posto
+  as (infra/tag :at \"0000000000000000000000000000000000000000\" :where \"TEXT\")
+" 2) ("(step (pin infra \"main\") (answered \"0000000000000000000000000000000000000000\"))
+" "declared :place \"shop\"
+├─ pin infra \"main\" → \"0000000000000000000000000000000000000000\"
+infra/tag: did not give one value of nat: the repository is to mend it
+" 1))
+#+end_example
+Tre volte il giro si ferma, e dice perché. Ma si ferma /al giro/.
+
+* Che cosa si può chiedere a una delega
+
+Nessun controllo garantisce che nessuno sbagli: il mondo cambia, e chi
+offre un verbo può romperlo. Ciò che si può chiedere è altro: che quando
+si rompe si sappia subito /dove/ e /a chi tocca/, per rimediare nel
+minor tempo. Il rimedio, poi, è di tutti insieme, come lo era la
+rottura: si ripara dove il verbo sta, e chi chiama non si muove.
+
+* Un'interfaccia cambia in tre passi
+
+Un verbo non si cambia: si affianca, si annuncia, si toglie. È come si
+cambia uno schema senza fermare chi lo usa. =infra= vuole chiamare
+=version= ciò che chiamava =tag=.
+
+Primo passo, si aggiunge =version= accanto a =tag=: nessuno si rompe.
+Secondo passo, =tag= dice che se ne va, quando, e per che cosa:
+
+#+begin_src emacs-lisp
+(defconst infra-leaving
+  (concione-world-object
+   "infra"
+   '((:name "tag" :autonomy read :gives string
+      :leaves "2027-03-01" :for "version"
+      :asks ((place string :doc "il posto")))
+     (("place=shop") . "1.4"))
+   '((:name "version" :autonomy read :gives string
+      :asks ((place string :doc "il posto")))
+     (("place=shop") . "1.4"))))
+
+(concione-world "(declared :place \"shop\")"
+                :objects (list infra-leaving) :functions declared)
+#+end_src
+
+#+RESULTS:
+: ("(step (pin infra \"main\") (answered \"0000000000000000000000000000000000000000\"))
+: (step (infra/tag :place \"shop\") (at \"0000000000000000000000000000000000000000\") (answered \"1.4\"))
+: (done \"1.4\")
+: " "declared :place \"shop\"
+: ├─ pin infra \"main\" → \"0000000000000000000000000000000000000000\"
+: infra/tag: leaves on 2027-03-01, for version: who calls is to move before
+: ├─ infra/tag :place \"shop\" @0000000 → \"1.4\"
+: └─ done \"1.4\"
+: " 0)
+
+Il verbo risponde ancora, e il racconto lo dice a ogni giro che lo
+chiama: chi chiama lo legge per tutto il tempo che ha, prima che si
+rompa. Non servono rami né confronti: sta scritto in ciò che il verbo
+dice di sé, a ogni commit.
+
+Terzo passo, passata la data =tag= si toglie, e una riga lo ricorda:
+
+#+begin_src emacs-lisp
+(defconst infra-left
+  (concione-world-object
+   "infra"
+   '((:name "tag" :left "version"))
+   '((:name "version" :autonomy read :gives string
+      :asks ((place string :doc "il posto")))
+     (("place=shop") . "1.4"))))
+
+(concione-world "(declared :place \"shop\")"
+                :objects (list infra-left) :functions declared)
+#+end_src
+
+#+RESULTS:
+: ("(step (pin infra \"main\") (answered \"0000000000000000000000000000000000000000\"))
+: " "declared :place \"shop\"
+: ├─ pin infra \"main\" → \"0000000000000000000000000000000000000000\"
+: infra/tag: has left, for version: who calls is to ask that
+: " 1)
+
+=:leaves=, =:for= e =:left= sono parole in più in ciò che un verbo dice
+di sé: dentro 1.x si aggiunge (capitolo 11). Per una parola di un verbo
+i tre passi non ci sono ancora: si affianca un verbo nuovo.
+
+* L'errore dice a chi tocca
+
+Un giro che si ferma dice che cosa è successo, e chi si deve muovere.
+Gli esempi sono quelli di questo capitolo:
+
+| che cosa è successo                    | a chi tocca                    |
+|----------------------------------------+--------------------------------|
+| il verbo è uscito, e l'aveva detto     | a chi chiama                   |
+| il verbo non c'è, e nessuno l'ha detto | a chi offre; o il nome è sbagliato |
+| ciò che torna non è del tipo detto     | a chi offre, sempre            |
+| una parola non è quella chiesta        | a chi chiama                   |
+
+Il passo dice già a che commit l'oggetto ha risposto (capitolo 6), e
+l'albero quale funzione stava chiamando: con chi, si sa anche dove.
+
+* Le più piccole
+
+Un'interfaccia si rompe di rado se è piccola. Un repository offre i
+verbi che qualcuno chiede, e non di più: ogni verbo in più è una cosa
+che si può rompere, e che per uscire vuole i suoi tre passi.
+
+Questo non c'è ancora. Chi scrive le funzioni sa quali verbi chiama, e
+con quali parole. Può
+confrontarlo con ciò che ogni oggetto dice di sé adesso, senza chiamare
+niente: un verbo che non c'è, una parola sbagliata o un verbo che se ne
+va si vedono prima del giro. E i verbi che nessuna funzione chiama sono
+quelli che possono uscire.
+
+* Che cosa resta fuori
+
+Un verbo che tiene nome e tipi ma fa altro non lo ferma nessuno: ne
+rispondono le prove del suo repository. Chi offre può saltare il secondo
+passo: nessuno glielo impedisce, ma l'errore dice che è stato lui. E
+dove l'oggetto è un parametro, =(send service 'build)=, la funzione non
+dice a chi parla: ciò che chiede vale per ogni oggetto che le si dà.

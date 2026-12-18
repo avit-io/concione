@@ -206,7 +206,7 @@ verb that has not given that has not answered, and the call ends with 1."
              (wrong wrong))
       (`(ok ,value) (concione--then context message how value k rev))
       ;; What it printed is not said: it may be a secret.
-      (_ (concione-failed (format "%s: did not give one value%s"
+      (_ (concione-failed (format "%s: did not give one value%s: the repository is to mend it"
                                   name (if (and gives (symbolp gives)) (format " of %s" gives) "")))))))
 
 (defun concione--interface (text)
@@ -217,10 +217,18 @@ A plist, or nil."
 
 (defun concione--interface-wrong (interface)
   "Why INTERFACE is not one this gateway speaks to, or nil if it is.
-It speaks to interfaces 1.x, whose autonomy is `read' or `write'."
+It speaks to interfaces 1.x, whose autonomy is `read' or `write'.  A verb that
+is no more says :left, and what is asked in its place if something is: so who
+is to move is said, the caller or the repository."
   (let ((version (plist-get interface :interface))
         (autonomy (plist-get interface :autonomy)))
-    (cond ((not interface) "is not a verb that the repository has at that commit")
+    (cond ((not interface)
+           (concat "is not a verb that the repository has at that commit, nor one it says has left: "
+                   "the repository broke what it offers, or the name is wrong"))
+          ((plist-get interface :left)
+           (pcase (plist-get interface :left)
+             ((and (pred stringp) instead) (format "has left, for %s: who calls is to ask that" instead))
+             (_ "has left: who calls is to ask it no more")))
           ((not (and (stringp version) (string-match-p "\\`1\\(?:\\.\\|\\'\\)" version)))
            (format "speaks interface %S, and this gateway 1" version))
           ((not (memq autonomy '(read write)))
@@ -385,10 +393,12 @@ A value that is not known yet is `later'."
       (string-join
        (append
         (list (pcase-exhaustive reason
-                (`(missing-word ,word) (format "%s: %s is missing: it was not started" name word))
-                (`(unknown-word ,word) (format "%s: it does not ask %s: it was not started" name word))
+                (`(missing-word ,word)
+                 (format "%s: %s is missing: it was not started; who calls is to mend it" name word))
+                (`(unknown-word ,word)
+                 (format "%s: it does not ask %s: it was not started; who calls is to mend it" name word))
                 (`(not-of-type ,word ,text ,type)
-                 (format "%s: %s=%s is not %s%s: it was not started" name word text type
+                 (format "%s: %s=%s is not %s%s: it was not started; who calls is to mend it" name word text type
                          (concione-type-shape type (plist-get interface :types))))))
         (seq-map (lambda (word)
                    (format "  %s, %s%s" (car word) (if (eq word secret) "a secret" (concione-verb-word-type word))
@@ -410,10 +420,18 @@ INTERFACE is what the verb says of itself.
 CALL makes the command, of the words to add to those of MESSAGE.  CONTEXT says
 whether it is dry, whether the message is the caller's own, and the objects a
 prediction has changed.  Every verb is asked, never run live: what it gives is
-on its standard output, and its story is told: see `concione-story'."
+on its standard output, and its story is told: see `concione-story'.
+A verb that says :leaves, a day, answers still, and the story says that it
+goes, and :for what: who calls reads it at every call, before it breaks."
   (let ((name (car message))
         (direct (plist-get context :direct))
         (predicted (plist-get context :predicted)))
+    (append
+     (and (not (concione--interface-wrong interface))
+          (plist-get interface :leaves)
+          (list (sinopia-effect-say
+                 (format "%s: leaves on %s%s: who calls is to move before\n" name (plist-get interface :leaves)
+                         (pcase (plist-get interface :for) ('nil "") (instead (format ", for %s" instead)))))))
     (cond ((concione--interface-wrong interface)
            (concione-failed (format "%s: %s" name (concione--interface-wrong interface))))
           ;; Dry, after a prediction has changed the object, what it would answer is not known:
@@ -454,7 +472,7 @@ again with --yes, or try with --dry-run" name)
           ;; answers, and the first change stops it before it is made.
           (t (concione-failed (format "%s changes the world: again with --yes or --confirm, \
 or try with --dry-run" name)
-                              2)))))
+                              2))))))
 
 (defun concione--run (context message rev call interface direct k)
   "The plan that runs the verb that MESSAGE calls at REV, as CALL makes it; then K."

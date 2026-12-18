@@ -402,7 +402,9 @@ value is what the verb gives.  A verb of `read' is held to reading."
 The first argument of INPUT names the verb, and the rest is its call: see
 `concione-verb-plan'.  With `describe' alone, the repository says every verb
 it has, a line each, as each says of itself: what it is at this commit.  A
-name that is of no verb here is a wrong call."
+name that is of no verb here is a wrong call.  A verb that has left stays
+among VERBS as (:name NAME :left INSTEAD), with no function: it is said, and
+it is a wrong call that says so."
   (pcase (sinopia-script-input-argv input)
     ('("describe")
      (seq-map (lambda (verb)
@@ -410,6 +412,13 @@ name that is of no verb here is a wrong call."
               verbs))
     (`(,name . ,call)
      (pcase (seq-find (lambda (verb) (equal (plist-get (car verb) :name) name)) verbs)
+       ;; A verb that has left is a line that remembers it, with no function.
+       (`(,(and verb (guard (plist-get verb :left))) . ,_)
+        (concione-failed (format "%s: has left%s" name
+                                 (pcase (plist-get verb :left)
+                                   ((and (pred stringp) instead) (format ", for %s" instead))
+                                   (_ "")))
+                         2))
        (`(,verb . ,function)
         (concione-verb-plan verb function
                             (sinopia-script-input :argv call

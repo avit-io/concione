@@ -27,6 +27,7 @@ Ciò che passa fra il gateway e un verbo, come processi:
 | il secco            | =--dry-run= se legge, =--predict= se scrive (capitolo 5)          |
 | il permesso         | senza =--yes= nessun verbo che scrive è chiamato (capitolo 5)     |
 | il commit           | =CONCIONE_SELF=, un valore: =(concione-self input)= (capitolo 9)  |
+| un verbo che esce   | =:leaves GIORNO :for VERBO=, poi =(:name NOME :left VERBO)= (capitolo 12) |
 
 * Il vocabolario di un verbo
 
