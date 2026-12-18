@@ -1,4 +1,5 @@
 #+title: Il lock e la delega
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
 
 * Due modi di appoggiarsi
 
@@ -11,6 +12,36 @@ repository lo decide. Anche il motore dei suoi verbi è fra queste.
 Ciò che /chiede a un altro/ non lo tiene fermo. =shop= non sa come
 =infra= scrive le sue versioni: glielo chiede, con un messaggio, e
 =infra= risponde per sé. Questa è una delega, e sta fuori dal lock.
+
+#+begin_src emacs-lisp
+(defconst infra
+  (concione-world-object
+   "infra"
+   '((:name "tag" :autonomy read :gives string
+      :asks ((place string :doc "il posto")))
+     (("place=shop") . "1.4"))))
+
+(defconst declared
+  "(cl-defun declared (&key place)
+     \"What PLACE declares, as infra says it now.\"
+     (infra/tag :at (pin infra \"main\") :place place))")
+
+(concione-world "(declared :place \"shop\")"
+                :objects (list infra) :functions declared)
+#+end_src
+
+#+RESULTS:
+: ("(step (pin infra \"main\") (answered \"0000000000000000000000000000000000000000\"))
+: (step (infra/tag :place \"shop\") (at \"0000000000000000000000000000000000000000\") (answered \"1.4\"))
+: (done \"1.4\")
+: " "declared :place \"shop\"
+: ├─ pin infra \"main\" → \"0000000000000000000000000000000000000000\"
+: ├─ infra/tag :place \"shop\" @0000000 → \"1.4\"
+: └─ done \"1.4\"
+: " 0)
+
+La funzione non ha =infra= in nessun lock: nomina il suo ramo, e il
+passo dice a che commit ha risposto.
 
 | che cosa                    | dove sta     | quando cambia               |
 |-----------------------------+--------------+-----------------------------|
@@ -58,6 +89,66 @@ nessuno saprebbe più chi dipende da chi.
 
 Fra due repository c'è dunque un'interfaccia vera, con i suoi tipi. Ma
 si controlla tardi: quando si parla, non prima.
+
+=infra= cambia: il verbo ora si chiama =version=. La funzione è quella di
+prima, e nessuno l'ha toccata.
+
+#+begin_src emacs-lisp
+(defconst infra-after
+  (concione-world-object
+   "infra"
+   '((:name "version" :autonomy read :gives string
+      :asks ((place string :doc "il posto")))
+     (("place=shop") . "1.4"))))
+
+(concione-world "(declared :place \"shop\")"
+                :objects (list infra-after) :functions declared)
+#+end_src
+
+#+RESULTS:
+: ("(step (pin infra \"main\") (answered \"0000000000000000000000000000000000000000\"))
+: " "declared :place \"shop\"
+: ├─ pin infra \"main\" → \"0000000000000000000000000000000000000000\"
+: infra/tag: is not a verb that the repository has at that commit
+: " 1)
+
+Lo stesso se il verbo c'è ancora, ma la parola ha cambiato nome, o ciò
+che dà non è più del tipo che dice:
+
+#+begin_src emacs-lisp
+(list
+ (concione-world
+  "(declared :place \"shop\")" :functions declared
+  :objects (list (concione-world-object
+                  "infra"
+                  '((:name "tag" :autonomy read :gives string
+                     :asks ((where string :doc "il posto")))
+                    (("where=shop") . "1.4")))))
+ (concione-world
+  "(declared :place \"shop\")" :functions declared
+  :objects (list (concione-world-object
+                  "infra"
+                  '((:name "tag" :autonomy read :gives nat
+                     :asks ((place string :doc "il posto")))
+                    (("place=shop") . "1.4"))))))
+#+end_src
+
+#+RESULTS:
+#+begin_example
+(("(step (pin infra \"main\") (answered \"0000000000000000000000000000000000000000\"))
+" "declared :place \"shop\"
+├─ pin infra \"main\" → \"0000000000000000000000000000000000000000\"
+infra/tag: it does not ask place: it was not started
+  where, string: il posto
+  as (infra/tag :at \"0000000000000000000000000000000000000000\" :where \"TEXT\")
+" 2) ("(step (pin infra \"main\") (answered \"0000000000000000000000000000000000000000\"))
+" "declared :place \"shop\"
+├─ pin infra \"main\" → \"0000000000000000000000000000000000000000\"
+infra/tag: did not give one value of nat
+" 1))
+#+end_example
+
+Tre volte il giro si ferma, e dice perché. Ma si ferma /al giro/.
 
 * Che cosa manca
 
