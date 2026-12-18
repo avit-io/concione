@@ -149,30 +149,72 @@ infra/tag: did not give one value of nat
 #+end_example
 Tre volte il giro si ferma, e dice perché. Ma si ferma /al giro/.
 
-* Che cosa manca
+* Che cosa si può chiedere a una delega
 
-Se =infra= toglie un verbo, o gli cambia una parola, i suoi controlli
-restano verdi: lo scopre chi lo chiama, quando lo chiama. Ognuno dei due
-può rispondere della sua parte prima, senza guardare l'altro più di
-quanto già fa.
+Nessun controllo garantisce che nessuno sbagli: il mondo cambia, e chi
+offre un verbo può romperlo. Ciò che si può chiedere è altro: che quando
+si rompe si sappia subito /dove/ e /a chi tocca/, per rimediare nel
+minor tempo. Il rimedio, poi, è di tutti insieme, come lo era la
+rottura: si ripara dove il verbo sta, e chi chiama non si muove.
 
-Chi offre verbi risponde di ciò che ha promesso. Confronta ciò che i
-suoi verbi dicono di sé nel cambio con ciò che dicono sul ramo
-principale: un verbo in più passa, una parola facoltativa in più passa;
-un verbo tolto, una parola tolta o un tipo cambiato no, finché non lo
-si dice apposta. È la regola dell'interfaccia (capitolo 11), si
-aggiunge e non si cambia, portata ai verbi di ciascuno. Non gli serve
-sapere chi lo chiama.
+Ciò che segue non c'è ancora: è dove il disegno va.
 
-Chi scrive le funzioni risponde di ciò che chiede. Le funzioni dicono
-già quale verbo chiamano, e con quali parole: si confronta con ciò che
-ogni oggetto dice di sé adesso, senza chiamare niente. Un verbo che non
-c'è, o una parola sbagliata, si vede prima del giro.
+* Un'interfaccia cambia in tre passi
 
-Nessuno dei due tiene fermo l'altro. Resta una delega.
+Un verbo, o una sua parola, non si cambia: si affianca, si annuncia, si
+toglie. È come si cambia uno schema senza fermare chi lo usa. =infra=
+vuole chiamare =version= ciò che chiamava =tag=:
 
-Questi controlli non ci sono ancora. E non diranno tutto: un verbo che
-tiene nome e tipi ma fa altro passa, e di quello rispondono le prove
-del suo repository. Dove l'oggetto è un parametro, =(send service
-'build)=, la funzione non dice a chi parla: lì ciò che chiede vale per
-ogni oggetto che le si dà.
+#+begin_src lisp-data :eval no
+;; 1. si aggiunge: nessuno si rompe
+(:name "tag" ...) (:name "version" ...)
+
+;; 2. il vecchio dice che se ne va, quando, e per che cosa
+(:name "tag" :leaves "2027-03-01" :for "version" ...)
+
+;; 3. passata la data si toglie, e una riga lo ricorda
+(:name "tag" :left "version")
+#+end_src
+
+Nel secondo passo il verbo risponde ancora, e il gateway lo dice nel
+racconto di ogni giro che lo chiama: chi chiama lo legge per tutto il
+tempo che ha, prima che si rompa. Non servono rami né confronti: sta
+scritto in ciò che il verbo dice di sé, a ogni commit.
+
+Sono parole in più nell'interfaccia di un verbo: dentro 1.x si aggiunge
+(capitolo 11).
+
+* L'errore dice a chi tocca
+
+Oggi un giro che si ferma dice che cosa è successo. Con la riga del
+terzo passo può dire chi si deve muovere:
+
+| che cosa è successo                 | a chi tocca                          |
+|-------------------------------------+--------------------------------------|
+| il verbo è uscito, e l'aveva detto  | a chi chiama: la funzione lo chiede ancora |
+| il verbo non c'è, e nessuno l'ha detto | a chi offre: ha rotto la sua interfaccia; o il nome è sbagliato |
+| ciò che torna non è del tipo detto  | a chi offre, sempre                  |
+| una parola non è del tipo chiesto   | a chi chiama: la funzione che l'ha passata |
+
+Il passo dice già a che commit l'oggetto ha risposto (capitolo 6): con
+chi, si sa anche dove.
+
+* Le più piccole
+
+Un'interfaccia si rompe di rado se è piccola. Un repository offre i
+verbi che qualcuno chiede, e non di più: ogni verbo in più è una cosa
+che si può rompere, e che per uscire vuole i suoi tre passi.
+
+Chi scrive le funzioni sa quali verbi chiama, e con quali parole. Può
+confrontarlo con ciò che ogni oggetto dice di sé adesso, senza chiamare
+niente: un verbo che non c'è, una parola sbagliata o un verbo che se ne
+va si vedono prima del giro. E i verbi che nessuna funzione chiama sono
+quelli che possono uscire.
+
+* Che cosa resta fuori
+
+Un verbo che tiene nome e tipi ma fa altro non lo ferma nessuno: ne
+rispondono le prove del suo repository. Chi offre può saltare il secondo
+passo: nessuno glielo impedisce, ma l'errore dice che è stato lui. E
+dove l'oggetto è un parametro, =(send service 'build)=, la funzione non
+dice a chi parla: ciò che chiede vale per ogni oggetto che le si dà.
