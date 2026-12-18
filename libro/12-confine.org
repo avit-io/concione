@@ -147,7 +147,6 @@ infra/tag: it does not ask place: it was not started
 infra/tag: did not give one value of nat
 " 1))
 #+end_example
-
 Tre volte il giro si ferma, e dice perché. Ma si ferma /al giro/.
 
 * Che cosa manca
