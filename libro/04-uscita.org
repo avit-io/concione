@@ -128,7 +128,7 @@ ripete, perché potrebbe essere un segreto.
 #+end_src
 
 #+RESULTS:
-: ("" "shop/count: did not give one value of nat
+: ("" "shop/count: did not give one value of nat: the repository is to mend it
 : " 1)
 
 * Perché così

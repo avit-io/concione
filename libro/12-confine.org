@@ -109,7 +109,7 @@ prima, e nessuno l'ha toccata.
 : ("(step (pin infra \"main\") (answered \"0000000000000000000000000000000000000000\"))
 : " "declared :place \"shop\"
 : ├─ pin infra \"main\" → \"0000000000000000000000000000000000000000\"
-: infra/tag: is not a verb that the repository has at that commit
+: infra/tag: is not a verb that the repository has at that commit, nor one it says has left: the repository broke what it offers, or the name is wrong
 : " 1)
 
 Lo stesso se il verbo c'è ancora, ma la parola ha cambiato nome, o ciò
@@ -138,13 +138,13 @@ che dà non è più del tipo che dice:
 (("(step (pin infra \"main\") (answered \"0000000000000000000000000000000000000000\"))
 " "declared :place \"shop\"
 ├─ pin infra \"main\" → \"0000000000000000000000000000000000000000\"
-infra/tag: it does not ask place: it was not started
+infra/tag: it does not ask place: it was not started; who calls is to mend it
   where, string: il posto
   as (infra/tag :at \"0000000000000000000000000000000000000000\" :where \"TEXT\")
 " 2) ("(step (pin infra \"main\") (answered \"0000000000000000000000000000000000000000\"))
 " "declared :place \"shop\"
 ├─ pin infra \"main\" → \"0000000000000000000000000000000000000000\"
-infra/tag: did not give one value of nat
+infra/tag: did not give one value of nat: the repository is to mend it
 " 1))
 #+end_example
 Tre volte il giro si ferma, e dice perché. Ma si ferma /al giro/.
@@ -157,47 +157,87 @@ si rompe si sappia subito /dove/ e /a chi tocca/, per rimediare nel
 minor tempo. Il rimedio, poi, è di tutti insieme, come lo era la
 rottura: si ripara dove il verbo sta, e chi chiama non si muove.
 
-Ciò che segue non c'è ancora: è dove il disegno va.
-
 * Un'interfaccia cambia in tre passi
 
-Un verbo, o una sua parola, non si cambia: si affianca, si annuncia, si
-toglie. È come si cambia uno schema senza fermare chi lo usa. =infra=
-vuole chiamare =version= ciò che chiamava =tag=:
+Un verbo non si cambia: si affianca, si annuncia, si toglie. È come si
+cambia uno schema senza fermare chi lo usa. =infra= vuole chiamare
+=version= ciò che chiamava =tag=.
 
-#+begin_src lisp-data :eval no
-;; 1. si aggiunge: nessuno si rompe
-(:name "tag" ...) (:name "version" ...)
+Primo passo, si aggiunge =version= accanto a =tag=: nessuno si rompe.
+Secondo passo, =tag= dice che se ne va, quando, e per che cosa:
 
-;; 2. il vecchio dice che se ne va, quando, e per che cosa
-(:name "tag" :leaves "2027-03-01" :for "version" ...)
+#+begin_src emacs-lisp
+(defconst infra-leaving
+  (concione-world-object
+   "infra"
+   '((:name "tag" :autonomy read :gives string
+      :leaves "2027-03-01" :for "version"
+      :asks ((place string :doc "il posto")))
+     (("place=shop") . "1.4"))
+   '((:name "version" :autonomy read :gives string
+      :asks ((place string :doc "il posto")))
+     (("place=shop") . "1.4"))))
 
-;; 3. passata la data si toglie, e una riga lo ricorda
-(:name "tag" :left "version")
+(concione-world "(declared :place \"shop\")"
+                :objects (list infra-leaving) :functions declared)
 #+end_src
 
-Nel secondo passo il verbo risponde ancora, e il gateway lo dice nel
-racconto di ogni giro che lo chiama: chi chiama lo legge per tutto il
-tempo che ha, prima che si rompa. Non servono rami né confronti: sta
-scritto in ciò che il verbo dice di sé, a ogni commit.
+#+RESULTS:
+: ("(step (pin infra \"main\") (answered \"0000000000000000000000000000000000000000\"))
+: (step (infra/tag :place \"shop\") (at \"0000000000000000000000000000000000000000\") (answered \"1.4\"))
+: (done \"1.4\")
+: " "declared :place \"shop\"
+: ├─ pin infra \"main\" → \"0000000000000000000000000000000000000000\"
+: infra/tag: leaves on 2027-03-01, for version: who calls is to move before
+: ├─ infra/tag :place \"shop\" @0000000 → \"1.4\"
+: └─ done \"1.4\"
+: " 0)
 
-Sono parole in più nell'interfaccia di un verbo: dentro 1.x si aggiunge
-(capitolo 11).
+Il verbo risponde ancora, e il racconto lo dice a ogni giro che lo
+chiama: chi chiama lo legge per tutto il tempo che ha, prima che si
+rompa. Non servono rami né confronti: sta scritto in ciò che il verbo
+dice di sé, a ogni commit.
+
+Terzo passo, passata la data =tag= si toglie, e una riga lo ricorda:
+
+#+begin_src emacs-lisp
+(defconst infra-left
+  (concione-world-object
+   "infra"
+   '((:name "tag" :left "version"))
+   '((:name "version" :autonomy read :gives string
+      :asks ((place string :doc "il posto")))
+     (("place=shop") . "1.4"))))
+
+(concione-world "(declared :place \"shop\")"
+                :objects (list infra-left) :functions declared)
+#+end_src
+
+#+RESULTS:
+: ("(step (pin infra \"main\") (answered \"0000000000000000000000000000000000000000\"))
+: " "declared :place \"shop\"
+: ├─ pin infra \"main\" → \"0000000000000000000000000000000000000000\"
+: infra/tag: has left, for version: who calls is to ask that
+: " 1)
+
+=:leaves=, =:for= e =:left= sono parole in più in ciò che un verbo dice
+di sé: dentro 1.x si aggiunge (capitolo 11). Per una parola di un verbo
+i tre passi non ci sono ancora: si affianca un verbo nuovo.
 
 * L'errore dice a chi tocca
 
-Oggi un giro che si ferma dice che cosa è successo. Con la riga del
-terzo passo può dire chi si deve muovere:
+Un giro che si ferma dice che cosa è successo, e chi si deve muovere.
+Gli esempi sono quelli di questo capitolo:
 
-| che cosa è successo                 | a chi tocca                          |
-|-------------------------------------+--------------------------------------|
-| il verbo è uscito, e l'aveva detto  | a chi chiama: la funzione lo chiede ancora |
-| il verbo non c'è, e nessuno l'ha detto | a chi offre: ha rotto la sua interfaccia; o il nome è sbagliato |
-| ciò che torna non è del tipo detto  | a chi offre, sempre                  |
-| una parola non è del tipo chiesto   | a chi chiama: la funzione che l'ha passata |
+| che cosa è successo                    | a chi tocca                    |
+|----------------------------------------+--------------------------------|
+| il verbo è uscito, e l'aveva detto     | a chi chiama                   |
+| il verbo non c'è, e nessuno l'ha detto | a chi offre; o il nome è sbagliato |
+| ciò che torna non è del tipo detto     | a chi offre, sempre            |
+| una parola non è quella chiesta        | a chi chiama                   |
 
-Il passo dice già a che commit l'oggetto ha risposto (capitolo 6): con
-chi, si sa anche dove.
+Il passo dice già a che commit l'oggetto ha risposto (capitolo 6), e
+l'albero quale funzione stava chiamando: con chi, si sa anche dove.
 
 * Le più piccole
 
@@ -205,7 +245,8 @@ Un'interfaccia si rompe di rado se è piccola. Un repository offre i
 verbi che qualcuno chiede, e non di più: ogni verbo in più è una cosa
 che si può rompere, e che per uscire vuole i suoi tre passi.
 
-Chi scrive le funzioni sa quali verbi chiama, e con quali parole. Può
+Questo non c'è ancora. Chi scrive le funzioni sa quali verbi chiama, e
+con quali parole. Può
 confrontarlo con ciò che ogni oggetto dice di sé adesso, senza chiamare
 niente: un verbo che non c'è, una parola sbagliata o un verbo che se ne
 va si vedono prima del giro. E i verbi che nessuna funzione chiama sono

@@ -494,9 +494,9 @@ is told from a flake that cannot be reached, by the same tool with the same acce
     (should (equal (car (last (read (car (funcall answer "\"a\\nb\"\n"))))) '(answered "a\nb")))
     ;; Text that is not one value is not an answer.
     (should (equal (funcall answer "one\ntwo\n")
-                   '("" "shop/config: did not give one value\n" 1)))
+                   '("" "shop/config: did not give one value: the repository is to mend it\n" 1)))
     (should (equal (funcall answer "")
-                   '("" "shop/config: did not give one value\n" 1)))))
+                   '("" "shop/config: did not give one value: the repository is to mend it\n" 1)))))
 
 (ert-deftest concione-what-the-verb-refuses-is-passed-on-with-its-code ()
   (should (equal (concione-test--receive
@@ -515,16 +515,16 @@ is told from a flake that cannot be reached, by the same tool with the same acce
     ;; With --yes, without, and dry: the same, with how the message is written.
     (dolist (argv '(nil ("--yes") ("--dry-run")))
       (should (equal (apply said " :env \"(dev)\"" argv)
-                     (list "" (concat "shop/build: version is missing: it was not started\n" asks
+                     (list "" (concat "shop/build: version is missing: it was not started; who calls is to mend it\n" asks
                                       "  as (shop/build :at \"main\" :version \"TEXT\" :env \"(dev)\")\n")
                            2))))
-    (should (string-prefix-p "shop/build: it does not ask moon: it was not started\n"
+    (should (string-prefix-p "shop/build: it does not ask moon: it was not started; who calls is to mend it\n"
                              (nth 1 (funcall said " :version \"1\" :env \"dev\" :moon \"full\"" "--yes"))))
-    (should (string-prefix-p "shop/build: env=moon is not env: one of (dev) (prod): it was not started\n"
+    (should (string-prefix-p "shop/build: env=moon is not env: one of (dev) (prod): it was not started; who calls is to mend it\n"
                              (nth 1 (funcall said " :version \"1\" :env \"moon\"" "--yes"))))
     ;; A secret written as a text is not taken, and its text is not said.
     (let ((answer (concione-test--receive "(shop/enter :at \"main\" :access \"TOKEN\")" login)))
-      (should (equal answer '("" "shop/enter: access is missing: it was not started\n  access, a secret\n  as (shop/enter :at \"main\")\n  and :access, the answer of the verb that gives it, as a login\n" 2))))))
+      (should (equal answer '("" "shop/enter: access is missing: it was not started; who calls is to mend it\n  access, a secret\n  as (shop/enter :at \"main\")\n  and :access, the answer of the verb that gives it, as a login\n" 2))))))
 
 (ert-deftest concione-many-messages-are-checked-before-the-first-is-done ()
   "A second message that is wrong leaves the first undone, and its answer unsaid."
@@ -794,7 +794,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
     (should (equal (funcall count "7\n")
                    (list (concione-test--step '(shop/count) '(answered 7)) (concione-test--seen '(shop/count) '(answered 7)) 0)))
     (should (equal (funcall count "seven\n")
-                   '("" "shop/count: did not give one value of nat\n" 1)))))
+                   '("" "shop/count: did not give one value of nat: the repository is to mend it\n" 1)))))
 
 (ert-deftest concione-dry-a-wait-is-said-and-not-waited ()
   (should (equal (car (concione-test--receive
@@ -1004,11 +1004,39 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                              3)
                    (list "" said 1)))))
 
+(ert-deftest concione-a-verb-that-leaves-says-so-and-one-that-left-says-whose-turn-it-is ()
+  ;; The three steps of a change: beside, announced, gone.  The story says who is to move.
+  (let* ((function "(cl-defun declared (&key place) \"D.\" (infra/tag :at (pin infra \"main\") :place place))")
+         (story (lambda (&rest verbs)
+                  (let ((answer (concione-world "(declared :place \"shop\")" :functions function
+                                                :objects (list (apply #'concione-world-object "infra" verbs)))))
+                    (list (nth 1 answer) (nth 2 answer))))))
+    (pcase-let ((`(,said ,code)
+                 (funcall story '((:name "tag" :autonomy read :gives string :leaves "2027-03-01" :for "version"
+                                   :asks ((place string)))
+                                  (("place=shop") . "1.4")))))
+      (should (equal code 0))
+      (should (string-search "infra/tag: leaves on 2027-03-01, for version: who calls is to move before\n" said))
+      (should (string-search "→ \"1.4\"" said)))
+    (pcase-let ((`(,said ,code) (funcall story '((:name "tag" :left "version")))))
+      (should (equal code 1))
+      (should (string-search "infra/tag: has left, for version: who calls is to ask that\n" said)))
+    (pcase-let ((`(,said ,code) (funcall story '((:name "tag" :left t)))))
+      (should (equal code 1))
+      (should (string-search "infra/tag: has left: who calls is to ask it no more\n" said)))
+    ;; The repository itself, asked a verb that has left, says so: a wrong call.
+    (should (equal (seq-take (sinopia-effect-denote
+                              (concione-verb-answer '(((:name "tag" :left "version"))) nil
+                                                    (sinopia-script-input :argv '("tag" "place=shop")))
+                              nil)
+                             3)
+                   '("" "tag: has left, for version\n" 2)))))
+
 (ert-deftest concione-a-verb-the-repository-has-not-is-not-asked ()
   ;; What the repository says of itself has version alone: build is not run to find out.
   (let ((world (concione-test--object nil "version" '(:autonomy read))))
     (should (equal (concione-test--last (concione-test--receive "(shop/build :at \"main\")" world))
-                   '("" "shop/build: is not a verb that the repository has at that commit\n" 1)))
+                   '("" "shop/build: is not a verb that the repository has at that commit, nor one it says has left: the repository broke what it offers, or the name is wrong\n" 1)))
     (should-not (seq-find (lambda (command) (string-suffix-p "/bin/verb" (car command)))
                           (concione-test--asked "(shop/build :at \"main\")" world))))
   ;; What is not a line of interfaces is not taken for one; nor what is not a place, for one.
@@ -1067,7 +1095,7 @@ is told from a flake that cannot be reached, by the same tool with the same acce
                                       '(("version=1") . (ok ""))
                                       '(("version=1" "--predict") . (ok "")))))
     (should (equal (concione-test--receive "(shop/build :at \"main\" :version \"1\")" build '("--yes"))
-                   '("" "shop/build: did not give one value\n" 1)))
+                   '("" "shop/build: did not give one value: the repository is to mend it\n" 1)))
     (should (equal (nth 2 (concione-test--receive "(shop/build :at \"main\" :version \"1\")" build '("--dry-run")))
                    1))))
 
