@@ -1,0 +1,81 @@
+#+title: Il lock e la delega
+
+* Due modi di appoggiarsi
+
+Un repository si appoggia ad altro in due modi, e non vanno confusi.
+
+Ciò che gli serve per /farsi/, le librerie e gli strumenti, lo tiene
+fermo: sta nel suo =flake.lock=, a un commit, e cambia solo quando il
+repository lo decide. Qui concione non entra.
+
+Ciò che /chiede a un altro/ non lo tiene fermo. =shop= non sa come
+=infra= scrive le sue versioni: glielo chiede, con un messaggio, e
+=infra= risponde per sé. Questa è una delega, e sta fuori dal lock.
+
+| che cosa                    | dove sta     | quando cambia               |
+|-----------------------------+--------------+-----------------------------|
+| librerie, strumenti         | nel lock     | quando il repository vuole  |
+| ciò che un altro sa fare    | in un verbo  | quando l'altro cambia       |
+| come stanno le cose adesso  | nel mondo    | sempre                      |
+
+* Perché la delega non sta nel lock
+
+Il verbo =infra/tag= sa come sono fatti i file di =infra=. Se =infra=
+cambia la forma dei suoi file, cambia il verbo nello stesso commit: chi
+chiama non se ne accorge. È ciò per cui si delega.
+
+Se =shop= tenesse =infra= nel suo lock, avrebbe il verbo di ieri e i file
+di oggi. Il lock ferma il codice, non il mondo: la forma dell'altro
+repository può essere cambiata lo stesso, e il lock lo nasconde soltanto.
+
+Per questo un oggetto si chiama a un ramo, fatto commit in quel momento
+(capitolo 6): il verbo e ciò che legge sono dello stesso commit, quello
+di adesso.
+
+* Gli oggetti non si conoscono
+
+Un verbo non chiama un altro oggetto. =infra= non sa di =shop=, né
+=shop= di =infra=: li lega una funzione (capitolo 7), che sta con chi
+compone, e solo lì.
+
+È ciò che tiene il disegno in piedi. Se ogni repository avesse gli altri
+fra le sue dipendenze, ognuno si muoverebbe quando si muove un altro, e
+nessuno saprebbe più chi dipende da chi.
+
+* Che cosa è garantito, e quando
+
+| che cosa                                  | quando                     |
+|-------------------------------------------+----------------------------|
+| le librerie di un repository              | prima: il lock             |
+| il verbo c'è, a quel commit               | alla chiamata              |
+| le parole hanno il tipo chiesto           | alla chiamata (capitolo 3) |
+| ciò che torna ha il tipo detto            | alla chiamata              |
+| il verbo legge, o scrive                  | alla chiamata (capitolo 5) |
+| che cosa il verbo mantiene (=:keeps=)     | mai: è detto a parole      |
+
+Fra due repository c'è dunque un'interfaccia vera, con i suoi tipi. Ma
+si controlla tardi: quando si parla, non prima.
+
+* Che cosa manca
+
+Se =infra= toglie un verbo, o gli cambia una parola, i suoi controlli
+restano verdi: lo scopre chi lo chiama, quando lo chiama.
+
+Le funzioni dicono già che cosa chiedono a ciascun oggetto: quale verbo,
+con quali parole. Un controllo può confrontarlo con ciò che l'oggetto
+dice di sé a un commit, senza chiamare niente. Lo stesso controllo
+serve due volte:
+
+- nel repository dei verbi, prima di un cambio: chi rompe una funzione
+  lo sa prima di rompere;
+- da chi scrive le funzioni: un verbo che non c'è, o una parola
+  sbagliata, si vede prima del giro.
+
+Nessuno dei due tiene fermo l'altro: ciascuno guarda l'altro com'è
+adesso. Resta una delega.
+
+Questo controllo non c'è ancora. E non dirà tutto: un verbo che tiene
+nome e tipi ma fa altro passa, e di quello rispondono le prove del suo
+repository. Dove l'oggetto è un parametro, =(send service 'build)=, la
+funzione non dice a chi parla: lì ciò che chiede vale per ogni oggetto
+che le si dà.

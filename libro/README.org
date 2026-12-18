@@ -44,6 +44,7 @@ fatti di valori (=concione-world=), e il gateway non se ne accorge.
 9. [[file:09-farlo-proprio.org][Farlo proprio]]: il motore, e chi lo estende.
 10. [[file:10-emacs.org][In Emacs]]: un blocco Org è un messaggio, e la sua risposta un dato.
 11. [[file:11-contratto.org][Il contratto]]: ciò su cui un repository si appoggia, e che non cambia.
+12. [[file:12-confine.org][Il lock e la delega]]: ciò che un repository tiene fermo, e ciò che chiede.
 
 * La guida
 
