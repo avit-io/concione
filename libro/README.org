@@ -1,6 +1,7 @@
 #+title: Parlare in piazza
 #+subtitle: Messaggi a repository che rispondono da sé
 #+property: header-args:emacs-lisp :results value verbatim :lexical yes
+#+repository: https://github.com/avit-io/concione
 
 Una concione era il discorso fatto al popolo raccolto in piazza: uno
 parla, molti ascoltano, e ciascuno risponde per sé. Qui in piazza ci sono
