@@ -159,10 +159,14 @@ A secret is given as its text, which who calls takes again as a secret."
 
 (defun concione-live (argv)
   "What ARGV answers, a command that changes the world.
-What it prints is the story, as it comes.  Dry it is said and not run;
-predicted, the answer is empty."
+What it prints is the story, as it comes.  Dry it is said and not run.
+Predicted it is not run either, and there is no answer: what Sinopia gives in
+its place is not a text, and comes as it is.  A verb that does nothing of it
+goes on; one that takes it apart as a text is not predictable, and Sinopia
+says so."
   (concione-verb--hold (sinopia-effect-live argv #'ignore))
-  (string-trim (concione-verb--answer #'sinopia-effect-live argv)))
+  (let ((answer (concione-verb--answer #'sinopia-effect-live argv)))
+    (if (stringp answer) (string-trim answer) answer)))
 
 (defun concione-read (path)
   "The text of the file PATH, whole."
