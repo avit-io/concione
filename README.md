@@ -147,6 +147,16 @@ Una parola scritta da sola va detta; una scritta `(env "staging")` si può omett
 `defun`, di quel file o del `loadPath` come `shop-lib-last`, aiuta: non parla agli oggetti, e un messaggio
 non lo chiama. Come si chiama una funzione lo dice com'è scritta, non che cosa fa.
 
+## La skill
+
+Come si usa ConciOne è scritto anche per un agente, in `.agents/skills/concione`: mandare un messaggio,
+e in due pagine a parte offrire un verbo e legarne due. I suoi esempi sono fra le prove. Un altro
+repository la prende con [Taccuino](https://github.com/avit-io/taccuino):
+
+```nix
+from.concione = concione.lib.skills.concione;
+```
+
 ## Le prove
 
 `nix flake check`, o `make test` con Sinopia clonato accanto. Il test `concione-libro-is-current`
