@@ -1222,6 +1222,17 @@ writes them back after a change."
                                              (lambda (_ _) (concione-live '("push"))) nil world))
                    1))))
 
+(ert-deftest concione-live-gives-what-is-not-a-text-as-it-is ()
+  "Predicted, a command that changes has no answer.
+Sinopia gives the verb, in its place, a value that is not a text: it comes as
+it is, so that a verb that does nothing of it goes on, and one that takes it
+apart is refused by what takes it apart.  A text is trimmed, as ever."
+  (let ((answering (lambda (answer) (lambda (_steps) (sinopia-ok answer)))))
+    (let ((concione-turns--do (funcall answering 'not-a-text)))
+      (should (eq (concione-live '("moon")) 'not-a-text)))
+    (let ((concione-turns--do (funcall answering " built\n")))
+      (should (equal (concione-live '("moon")) "built")))))
+
 (ert-deftest concione-a-verb-removes-what-it-made-however-it-ends ()
   "Also where a change is said and not made: the rest of the verb is not done, its removal is."
   (let ((try (lambda (autonomy change &rest argv)
