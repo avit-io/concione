@@ -1180,6 +1180,79 @@ writes them back after a change."
     (should (equal out (list 0 (cadr out))))
     (should (string-match-p "the book is current" (cadr out)))))
 
+;;;; The skill
+
+(defconst concione-test--skill (expand-file-name ".agents/skills/concione/" concione-test--root)
+  "The skill for who uses concione: its page, and its references.")
+
+(defun concione-test--blocks (page language)
+  "The blocks of code in LANGUAGE that PAGE of the skill has, in order."
+  (with-temp-buffer
+    (insert-file-contents (expand-file-name page concione-test--skill))
+    (let ((blocks nil))
+      (while (re-search-forward (format "^ *```%s\n\\(\\(?:.*\n\\)*?\\) *```$" language) nil t)
+        (push (match-string 1) blocks))
+      (nreverse blocks))))
+
+(defun concione-test--block (block)
+  "Do BLOCK, of the skill: a file, if its first line names one, or forms.
+A form with a comment => VALUE under it gives that value.  How many have one."
+  (with-temp-buffer
+    (insert block)
+    (goto-char (point-min))
+    (if (looking-at ";;; \\([a-z]+\\.el\\) ---")
+        (progn (write-region nil nil (match-string 1) nil 'silent) 0)
+      (let ((said 0))
+        (while (progn (forward-comment (point-max)) (not (eobp)))
+          (let ((value (eval (read (current-buffer)) t)))
+            (when (looking-at "\n;; => ")
+              (goto-char (match-end 0))
+              (setq said (1+ said))
+              (should (equal value (read (current-buffer)))))))
+        said))))
+
+(ert-deftest concione-skill-examples-are-current ()
+  "The examples of the skill, done in order in an empty directory, give what it says."
+  (pcase-dolist (`(,page . ,said) '(("references/verbs.md" . 4) ("references/functions.md" . 4)))
+    (let ((default-directory (file-name-as-directory (make-temp-file "skill" t)))
+          (text-quoting-style 'grave))
+      (unwind-protect
+          (should (equal (cons page said)
+                         (cons page (apply #'+ (mapcar #'concione-test--block
+                                                       (concione-test--blocks page "elisp"))))))
+        (delete-directory default-directory t)))))
+
+(ert-deftest concione-skill-messages-are-answered ()
+  "Each message that the skill sends is one that its own shop answers."
+  (let* ((shop (concione-world-object
+                "shop"
+                '((:name "version" :autonomy read :gives string :asks ((env string)))
+                  (("env=prod") . "1.0"))
+                '((:name "build" :autonomy write :gives string :asks ((version string)))
+                  (("version=1.0") . "shop:1.0"))))
+         (functions (car (concione-test--blocks "references/functions.md" "elisp")))
+         (sent 0))
+    (dolist (block (append (concione-test--blocks "SKILL.md" "sh")
+                           (concione-test--blocks "references/functions.md" "sh")))
+      (let ((start 0))
+        (while (string-match "concione +\\(--[a-z-]+\\)? *'\\([^']+\\)'" block start)
+          (setq start (match-end 0) sent (1+ sent))
+          (let ((option (match-string 1 block)) (message (match-string 2 block)))
+            (should (equal (list message 0)
+                           (list message (nth 2 (concione-world message :objects (list shop) :functions functions
+                                                                :options (and option (list option)))))))))))
+    (should (= sent 8))))
+
+(ert-deftest concione-skill-names-what-is-there ()
+  "What the skill names of concione, a function, a library or an error, is there."
+  (dolist (page '("SKILL.md" "references/verbs.md" "references/functions.md"))
+    (with-temp-buffer
+      (insert-file-contents (expand-file-name page concione-test--skill))
+      (while (re-search-forward "\\_<concione-[a-z-]+" nil t)
+        (let ((name (intern (match-string 0))))
+          (should (equal (cons name t)
+                         (cons name (and (or (fboundp name) (featurep name) (get name 'error-conditions)) t)))))))))
+
 ;;;; The vocabulary of a verb
 
 (ert-deftest concione-the-vocabulary-of-a-verb-holds ()

@@ -24,7 +24,7 @@ in
   lisp = pkgs.runCommand "concione-test-lisp"
     { nativeBuildInputs = [ (lib.emacs pkgs) ]; } ''
     export HOME=$TMPDIR
-    for dir in lisp bin test libro tools; do cp -r ${root}/$dir $dir; done
+    for dir in lisp bin test libro tools .agents; do cp -r ${root}/$dir $dir; done
     chmod -R u+w .
     emacs --batch -Q -L lisp --eval '(setq byte-compile-error-on-warn t)' \
       -f batch-byte-compile lisp/*.el

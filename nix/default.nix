@@ -32,6 +32,9 @@ in
     # The gateway made someone's: `lib.gateway pkgs { catalog; functions; }' is a package
     # whose bin/concione answers with those objects and those functions, and nothing else.
     gateway = import ./gateway.nix { inherit sinopia lisp; script = ../bin/concione.el; };
+    # The skill for who uses it: how to send a message, offer a verb, bind verbs. Another
+    # repository takes it with github:avit-io/taccuino.
+    skills.concione = ../.agents/skills/concione;
   };
 
   packages.${system} = {
