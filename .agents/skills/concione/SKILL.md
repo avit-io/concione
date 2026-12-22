@@ -95,7 +95,7 @@ take values from it.
 | Code | What it means                          | What you do                                               |
 |------|----------------------------------------|-----------------------------------------------------------|
 | 0    | done                                   | the value is in the last line: `(done VALUE)`, or the `(answered VALUE)` of the step |
-| 1    | it failed                              | read the last line of the error, `WHO: WHAT`, then the story |
+| 1    | it failed                              | read the line `WHO: WHAT` at the end of the error, then the story |
 | 2    | the message is wrong, or it is stopped | the error says the words it asks: mend the message        |
 | 3    | dry, it cannot see further             | say up to where it saw; it is not a dry run that went well |
 
