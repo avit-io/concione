@@ -22,10 +22,7 @@ compile:
 libro:
 	$(EMACS) --batch -Q -L $(SINOPIA) -L lisp -l tools/libro.el -f concione-libro-update
 
-# The site, in _build/concione: the book, a page a chapter, with Org's own HTML export
-# (tools/sito.el), in the colours of Ocra, which ocra writes.
+# The site, in _build/concione: the book, a page a chapter, as Ocra writes a folder of Org.
 site:
-	mkdir -p _build/concione
-	$(EMACS) --batch -Q -L $(OCRA) -l ocra -f ocra-batch css > _build/concione/ocra.css
-	$(EMACS) --batch -Q -l tools/sito.el -f concione-sito-build
+	$(EMACS) --batch -Q -L $(OCRA) -l ocra-libro -f ocra-libro-batch libro _build/concione
 	@echo "Open _build/concione/index.html"

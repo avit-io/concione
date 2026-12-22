@@ -4,7 +4,8 @@
 #   object.nix   a repository that answers, built: one package
 #   gateway.nix  the gateway made someone's
 #   checks.nix   what `nix flake check' holds
-#   site.nix     the book as a site
+#
+# The site is the book (libro/), a page a chapter, as Ocra writes a folder of Org.
 #
 # What crosses from Nix to Lisp is one value in each of object.nix and gateway.nix, and
 # lisp/concione-self.el is the one place that reads it.  Nix names no verb.
@@ -16,7 +17,7 @@ let
 
   emacs = import ./emacs.nix { inherit nixpkgs sinopia lisp; };
   pkgs = import nixpkgs { inherit system; overlays = [ emacs.overlay ]; };
-  site = import ./site.nix { inherit pkgs ocra; root = ../.; };
+  site = import "${ocra}/nix/libro.nix" pkgs { name = "concione"; src = ../libro; };
 in
 {
   # The engine as a package of every Emacs: (require 'concione), (require 'ob-concione).
