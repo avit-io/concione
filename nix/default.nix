@@ -9,7 +9,7 @@
 #
 # What crosses from Nix to Lisp is one value in each of object.nix and gateway.nix, and
 # lisp/concione-self.el is the one place that reads it.  Nix names no verb.
-{ self, nixpkgs, sinopia, ocra, ... }:
+{ self, nixpkgs, sinopia, ocra, taccuino, ... }:
 let
   # ponytail: x86_64-linux only, like Sinopia; genAttrs over systems when needed.
   system = "x86_64-linux";
@@ -18,6 +18,13 @@ let
   emacs = import ./emacs.nix { inherit nixpkgs sinopia lisp; };
   pkgs = import nixpkgs { inherit system; overlays = [ emacs.overlay ]; };
   site = import "${ocra}/nix/libro.nix" pkgs { name = "concione"; src = ../libro; };
+
+  # The skills for who works here: ours is in .agents/skills, these are of Sinopia, how code is
+  # written and how it is changed. nix run .#skills writes them there.
+  skills = taccuino.lib.compose pkgs {
+    root = ../.;
+    from = { inherit (sinopia.lib.skills) good-parts law-first refactoring; };
+  };
 in
 {
   # The engine as a package of every Emacs: (require 'concione), (require 'ob-concione).
@@ -41,9 +48,11 @@ in
     default = pkgs.emacs-nox.pkgs.concione;
     # nix build .#site → the book as a site (https://avit-io.github.io/concione/)
     inherit site;
+    # nix run .#skills → the skills of others, as flake.lock has them, in .agents/skills
+    skills = skills.program;
   };
 
-  checks.${system} = import ./checks.nix { inherit pkgs site; lib = self.lib; root = ../.; };
+  checks.${system} = import ./checks.nix { inherit pkgs site; skills = skills.check; lib = self.lib; root = ../.; };
 
   devShells.${system}.default = pkgs.mkShell { packages = [ (emacs.withEngine pkgs) pkgs.gnumake ]; };
 
