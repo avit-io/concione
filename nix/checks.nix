@@ -1,5 +1,5 @@
 # What `nix flake check' holds.
-{ pkgs, lib, site, root }:
+{ pkgs, lib, site, skills, root }:
 let
   # A repository of one verb, as another flake would be: its source, and a commit.
   shop = lib.object pkgs { self = source; };
@@ -19,6 +19,8 @@ let
 in
 {
   inherit site;
+  # The skills in the repository: those of others are those of flake.lock, and ours is well made.
+  inherit skills;
 
   # No warning is let through, and the laws as tests.
   lisp = pkgs.runCommand "concione-test-lisp"
